@@ -35,6 +35,14 @@ export class FX {
     this.dust = new Particles(scene, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }), 200);
     this.spark = new Particles(scene, new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), 200);
     this.flyers = [];
+    // Aufblitzen beim Einsammeln (additive Sprites)
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    this.flashTex = new THREE.CanvasTexture(c); this.flashes = [];
+  }
+  flash(pos, color = '#ffffff', size = 1) {
+    let f = this.flashes.find((q) => q.t >= q.life);
+    if (!f) { if (this.flashes.length > 12) return; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); this.scene.add(s); f = { s, t: 0, life: 0.28 }; this.flashes.push(f); }
+    f.t = 0; f.size = size; f.s.position.copy(pos); f.s.material.color.set(color); f.s.visible = true;
   }
   chipBurst(pos, n = 8, dir = null) {
     for (let i = 0; i < n; i++) {
@@ -61,6 +69,7 @@ export class FX {
   }
   update(dt) {
     this.chips.update(dt); this.leaves.update(dt); this.dust.update(dt); this.spark.update(dt);
+    for (const f of this.flashes) { if (f.t >= f.life) { f.s.visible = false; continue; } f.t += dt; const k = f.t / f.life; f.s.scale.setScalar(f.size * (0.3 + k * 1.4)); f.s.material.opacity = 1 - k; }
     for (let i = this.flyers.length - 1; i >= 0; i--) {
       const f = this.flyers[i]; f.t += dt; if (f.t < 0) continue; f.obj.visible = true;
       const k = Math.min(1, f.t / f.dur), e = k * k * (3 - 2 * k), to = f.toFn();

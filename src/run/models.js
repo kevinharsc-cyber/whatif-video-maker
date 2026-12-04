@@ -163,15 +163,49 @@ const cut = new THREE.MeshStandardMaterial({ color: '#f0cd92', roughness: 0.8 })
 export const LOG_GEO = new THREE.CylinderGeometry(0.12, 0.13, 0.55, 8);
 export const LOG_MATS = [bark, cut, cut];
 export function makeLog() { const m = new THREE.Mesh(LOG_GEO, LOG_MATS); m.castShadow = true; return m; }
+// Münze: dicke Goldmünze mit großem "M" auf beiden Seiten, glänzend (Textur wird erst beim ersten Gebrauch gemalt → Schrift ist dann geladen)
+let coinMats = null;
+function coinFaceTexture() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+  const g = x.createRadialGradient(S * 0.38, S * 0.32, 10, S / 2, S / 2, S / 2); g.addColorStop(0, '#fff6b8'); g.addColorStop(0.45, '#ffd23f'); g.addColorStop(1, '#c98a0a');
+  x.fillStyle = g; x.beginPath(); x.arc(S / 2, S / 2, S / 2, 0, 7); x.fill();
+  x.strokeStyle = '#a86a04'; x.lineWidth = 14; x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 22, 0, 7); x.stroke();
+  x.strokeStyle = 'rgba(255,250,210,0.8)'; x.lineWidth = 4; x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 32, 0, 7); x.stroke();
+  x.font = '150px "Lilita One", "Arial Black", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = '#9a5c02'; x.fillText('M', S / 2 + 4, S / 2 + 14);
+  const tg = x.createLinearGradient(0, S * 0.25, 0, S * 0.75); tg.addColorStop(0, '#fffbe0'); tg.addColorStop(1, '#ffcf3a');
+  x.fillStyle = tg; x.fillText('M', S / 2, S / 2 + 8);
+  x.lineWidth = 5; x.strokeStyle = '#8a5200'; x.strokeText('M', S / 2, S / 2 + 8);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+export function coinMaterials() {
+  if (!coinMats) {
+    const tex = coinFaceTexture();
+    const face = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.65, roughness: 0.22, emissive: '#ffb020', emissiveMap: tex, emissiveIntensity: 0.28 });
+    const rim = new THREE.MeshStandardMaterial({ color: '#f2b62a', metalness: 0.85, roughness: 0.25, emissive: '#7a4a00', emissiveIntensity: 0.35 });
+    coinMats = [rim, face, face];
+  }
+  return coinMats;
+}
 export const COIN_MAT = new THREE.MeshStandardMaterial({ color: '#ffc93a', metalness: 0.75, roughness: 0.28, emissive: '#8a5a00', emissiveIntensity: 0.35 });
-const COIN_GEO = (() => { const g = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 22); g.rotateX(Math.PI / 2); return g; })();
-const COIN_RIM = (() => { const g = new THREE.TorusGeometry(0.27, 0.035, 6, 22); return g; })();
-export function makeCoin() { const g = new THREE.Group(); const a = new THREE.Mesh(COIN_GEO, COIN_MAT); const b = new THREE.Mesh(COIN_RIM, mat('#fff0a0', { metalness: 0.8, roughness: 0.2, emissive: '#a07a10', emissiveIntensity: 0.4 })); b.position.z = 0.045; const b2 = b.clone(); b2.position.z = -0.045; g.add(a, b, b2); a.castShadow = true; return g; }
-export const CRYSTAL_MAT = new THREE.MeshStandardMaterial({ color: '#57e6ff', emissive: '#1a9fd6', emissiveIntensity: 0.75, roughness: 0.08, metalness: 0.15, flatShading: true });
-export function makeCrystal() {
+const COIN_GEO = (() => { const g = new THREE.CylinderGeometry(0.34, 0.34, 0.09, 32, 1); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); return g; })();
+export function makeCoin() { const g = new THREE.Group(); const a = new THREE.Mesh(COIN_GEO, coinMaterials()); a.castShadow = true; g.add(a); return g; }
+// Kristall: facettierter Doppel-Pyramiden-Kristall, leicht durchsichtig, leuchtend, mit hellem Kern
+export const CRYSTAL_MAT = new THREE.MeshPhysicalMaterial({ color: '#7ff0ff', emissive: '#1aa8e0', emissiveIntensity: 0.55, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.82, flatShading: true });
+const CORE_MAT = new THREE.MeshBasicMaterial({ color: '#e8ffff', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+export function gemGeo(r = 0.2, h = 0.3, top = 0.34, seg = 6) {
+  const mid = new THREE.CylinderGeometry(r, r * 0.92, h, seg, 1); const a = new THREE.ConeGeometry(r, top, seg); a.translate(0, h / 2 + top / 2, 0);
+  const b = new THREE.ConeGeometry(r * 0.92, top * 0.8, seg); b.rotateX(Math.PI); b.translate(0, -h / 2 - top * 0.4, 0);
+  [mid, a, b].forEach((g) => g.deleteAttribute('uv'));
+  const g = mergeGeometries([mid.toNonIndexed(), a.toNonIndexed(), b.toNonIndexed()]); g.computeVertexNormals(); return g;
+}
+const GEM_GEO = gemGeo();
+export function makeCrystal(mat = CRYSTAL_MAT) {
   const g = new THREE.Group();
-  const geo = new THREE.OctahedronGeometry(0.28, 0); geo.scale(0.8, 1.7, 0.8);
-  [[0, 0.45, 0, 0, 1], [0.22, 0.32, 0.05, 0.5, 0.7], [-0.2, 0.3, -0.06, -0.45, 0.65]].forEach(([x, y, z, rz, s]) => { const m = new THREE.Mesh(geo, CRYSTAL_MAT); m.position.set(x, y, z); m.rotation.z = rz; m.scale.setScalar(s); m.castShadow = true; g.add(m); });
+  [[0, 0.5, 0, 0, 1], [0.2, 0.34, 0.06, 0.55, 0.62], [-0.19, 0.32, -0.05, -0.5, 0.56]].forEach(([x, y, z, rz, s], i) => {
+    const m = new THREE.Mesh(GEM_GEO, mat); m.position.set(x, y, z); m.rotation.set(0, i, rz); m.scale.setScalar(s); m.castShadow = true; g.add(m);
+  });
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), CORE_MAT.clone()); core.position.y = 0.5; core.scale.set(1, 1.8, 1); g.add(core); g.userData.core = core;
   return g;
 }
 // Text auf Canvas (für Schilder & Bodenfelder)
