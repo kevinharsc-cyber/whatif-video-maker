@@ -31,21 +31,21 @@ export class Stream extends Hazard {
     super(L); this.z0 = z - width / 2; this.z1 = z + width / 2; this.dir = dir; this.logs = []; this.spawnT = 0.5; this.z = z; this.width = width;
     const tex = water().clone(); tex.needsUpdate = true; tex.repeat.set(6, width / 3); this.tex = tex;
     const w = new THREE.Mesh(new THREE.PlaneGeometry(60, width), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.88 }));
-    w.rotation.x = -Math.PI / 2; w.position.set(0, -0.12, z); this.g.add(w);
+    w.rotation.x = -Math.PI / 2; w.position.set(0, 0.12, z); this.g.add(w);
     for (const s of [-1, 1]) { const bank = new THREE.Mesh(new THREE.PlaneGeometry(60, 0.5), M.mat('#8a6a42')); bank.rotation.x = -Math.PI / 2; bank.position.set(0, 0.02, z + s * width / 2); this.g.add(bank); }
     // Pfeile zeigen die Strömung
-    for (let i = -2; i <= 2; i++) { const a = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.6, 3), new THREE.MeshBasicMaterial({ color: '#d8f4ff', transparent: true, opacity: 0.5 })); a.rotation.set(-Math.PI / 2, 0, -dir * Math.PI / 2); a.position.set(i * 3, -0.05, z); this.g.add(a); }
+    for (let i = -2; i <= 2; i++) { const a = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.6, 3), new THREE.MeshBasicMaterial({ color: '#d8f4ff', transparent: true, opacity: 0.5 })); a.rotation.set(-Math.PI / 2, 0, -dir * Math.PI / 2); a.position.set(i * 3, 0.14, z); this.g.add(a); }
   }
   spawnLog() {
     const len = 2.4 + this.L.R() * 1.2; const m = new THREE.Mesh(M.logObstacleGeo(len, Math.floor(this.L.R() * 9)), M.VC); m.castShadow = true;
-    const lz = this.z + (this.L.R() - 0.5) * (this.width - 1.4); m.position.set(-this.dir * (this.L.HALF + 5), -0.1, lz); this.g.add(m);
+    const lz = this.z + (this.L.R() - 0.5) * (this.width - 1.4); m.position.set(-this.dir * (this.L.HALF + 5), 0.02, lz); this.g.add(m);
     this.logs.push({ m, len, sp: 2.6 + this.L.R() * 1.6 });
   }
   update(dt, t, hero) {
     this.tex.offset.x -= this.dir * dt * 0.25;
     this.spawnT -= dt; if (this.spawnT <= 0) { this.spawnT = 2.6 + this.L.R() * 1.6; this.spawnLog(); }
     for (let i = this.logs.length - 1; i >= 0; i--) {
-      const l = this.logs[i]; l.m.position.x += this.dir * l.sp * dt; l.m.position.y = -0.1 + Math.sin(t * 2 + i) * 0.04; l.m.rotation.y = Math.sin(t + i) * 0.04;
+      const l = this.logs[i]; l.m.position.x += this.dir * l.sp * dt; l.m.position.y = 0.02 + Math.sin(t * 2 + i) * 0.04; l.m.rotation.y = Math.sin(t + i) * 0.04;
       const p = hero.pos; if (!hero.airborne && Math.abs(p.z - l.m.position.z) < 0.5 + hero.radius && Math.abs(p.x - l.m.position.x) < l.len / 2 + hero.radius) this.L.damage({ pos: l.m.position, dir: V(this.dir, 0, 0) }, 1.4);
       if (Math.abs(l.m.position.x) > this.L.HALF + 7) { this.g.remove(l.m); l.m.geometry.dispose(); this.logs.splice(i, 1); }
     }
