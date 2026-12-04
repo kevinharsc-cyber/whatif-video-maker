@@ -136,7 +136,7 @@ export class Base {
     let np = 0, nr = 0;
     const place = (x, z, big) => { const sc = (big ? 1.1 : 0.9) + R() * 0.45; q.setFromEuler(new THREE.Euler(0, R() * 6, 0)); s.set(sc, sc, sc); p.set(x, 0, z); mtx.compose(p, q, s); if (R() < 0.6 && np < 90) pine.setMatrixAt(np++, mtx); else if (nr < 60) round.setMatrixAt(nr++, mtx); };
     for (let i = 0; i < 80; i++) { const x = (R() - 0.5) * 36, z = EZ + 7 + R() * 13; if (Math.abs(x) < 2.4 && z < EZ + 12) continue; place(x, z, true); }
-    for (let i = 0; i < 60; i++) { const a = R() * Math.PI * 2; const r = 0.86 + R() * 0.1, x = Math.cos(a) * EX * r, z = Math.sin(a) * EZ * r; if (Math.abs(x) < 3.5 && z > 0) continue; if (this.nearBuilding(x, z, 3.8)) continue; place(x, z, false); this.colliders.push({ x, z, r: 0.45 }); }
+    for (let i = 0; i < 60; i++) { const a = R() * Math.PI * 2; const r = 0.86 + R() * 0.1, x = Math.cos(a) * EX * r, z = Math.sin(a) * EZ * r; if (Math.abs(x) < 3.5 && z > 0) continue; if (z < -2) continue; if (this.nearBuilding(x, z, 3.8)) continue; place(x, z, false); this.colliders.push({ x, z, r: 0.45 }); }
     pine.count = np; round.count = nr; pine.castShadow = round.castShadow = true; pine.receiveShadow = round.receiveShadow = true;
     this.g.add(pine, round);
     const f = new THREE.Mesh(new THREE.CylinderGeometry(19, 18, 2.2, 40), [M.mat('#8a5a34'), M.mat('#5aa83d'), M.mat('#8a5a34')]); f.scale.set(1, 1, 0.5); f.position.set(0, -1.1, EZ + 13); f.receiveShadow = true; this.g.add(f);
@@ -155,7 +155,7 @@ export class Base {
       else if (nf < 200) { fl.setMatrixAt(nf, mtx); c.set(['#ffffff', '#ffd1e8', '#fff3a0', '#c9b6ff'][Math.floor(R() * 4)]); fl.setColorAt(nf++, c); }
     }
     tuft.count = nt; fl.count = nf; this.g.add(tuft, fl);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.28 + R(); const r = 0.8; const x = Math.cos(a) * EX * r, z = Math.sin(a) * EZ * r; if ((z > 7 && Math.abs(x) < 4) || this.nearBuilding(x, z)) continue; const b = new THREE.Mesh(M.bushGeo(i + 3), M.VC); b.castShadow = true; b.position.set(x, 0, z); b.scale.setScalar(0.9 + R() * 0.5); this.g.add(b); this.colliders.push({ x, z, r: 0.7 }); }
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.28 + R(); const r = 0.8; const x = Math.cos(a) * EX * r, z = Math.sin(a) * EZ * r; if ((z > 7 && Math.abs(x) < 4) || z < -8 || this.nearBuilding(x, z)) continue; const b = new THREE.Mesh(M.bushGeo(i + 3), M.VC); b.castShadow = true; b.position.set(x, 0, z); b.scale.setScalar(0.9 + R() * 0.5); this.g.add(b); this.colliders.push({ x, z, r: 0.7 }); }
     for (let i = 0; i < 7; i++) { const a = R() * 6.28; const x = Math.cos(a) * EX * 0.7, z = Math.sin(a) * EZ * 0.7; if ((z > 7 && Math.abs(x) < 4) || this.nearBuilding(x, z)) continue; const rk = new THREE.Mesh(M.rockGeo(i + 20), M.VC); rk.castShadow = true; rk.receiveShadow = true; rk.position.set(x, 0, z); rk.scale.setScalar(0.5 + R() * 0.4); this.g.add(rk); this.colliders.push({ x, z, r: 0.5 }); }
   }
   // Optik an den Spielstand anpassen

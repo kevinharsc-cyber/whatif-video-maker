@@ -187,7 +187,7 @@
       .sec small { font-family: system-ui, sans-serif; font-size: 11px; color: #fff; opacity: 0.7; }
       .lvl.boss { background: rgba(255, 120, 60, 0.14); border-color: rgba(255, 150, 80, 0.45); }
       .lvl .tag { font-size: 11px; background: rgba(255, 255, 255, 0.16); border-radius: 8px; padding: 1px 6px; vertical-align: 2px; }
-      #sideBtns { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 64px); display: flex; flex-direction: column; gap: 8px; }
+      #sideBtns { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 150px); display: flex; flex-direction: column; gap: 8px; }
       #sideBtns .rb { width: 48px; height: 48px; font-size: 24px; }
       #resMedal { width: 100%; text-align: center; font-size: 16px; }
       #resMedal .medal { font-size: 54px; line-height: 1; animation: popm 0.5s; }
@@ -238,6 +238,8 @@
       #fishZone { position: absolute; top: 0; bottom: 0; background: rgba(125, 220, 74, 0.75); }
       #fishPtr { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 8px #fff; }
       #fishMsg { min-height: 40px; }
+      @media (max-width: 400px) { #xpChip .xb { display: none; } .top { gap: 5px; } .pill { padding: 0 9px 0 4px; font-size: 16px; } #lvlChip { font-size: 13px; padding: 0 8px; } .rb { width: 40px; height: 40px; } }
+      @media (max-width: 340px) { #xpChip { display: none; } }
     </style>
   </head>
   <body>

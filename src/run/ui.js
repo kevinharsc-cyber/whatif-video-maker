@@ -123,6 +123,7 @@ export class UI {
     let un = '';
     if (r.unlocked) un = r.unlocked > LEVELS.length ? '🎉 Du hast alle 30 Level geschafft – der Wald ist gerettet!' : r.def.boss ? `🔓 Neuer Abschnitt: ${sectionOf(r.unlocked).icon} ${sectionOf(r.unlocked).name}!` : LEVELS[r.unlocked - 1].boss ? `👑 Der Boss wartet: ${LEVELS[r.unlocked - 1].name}!` : `🔓 Level ${r.unlocked} freigeschaltet!`;
     $('resUnlock').classList.toggle('hidden', !un); $('resUnlock').textContent = un;
+    $('toasts').innerHTML = '';
     this.show('results');
   }
 

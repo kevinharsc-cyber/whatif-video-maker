@@ -22,7 +22,7 @@ const LOOK = {
 };
 const stumpCache = {};
 const fadeCache = new Map();
-const fadeOf = (m) => { let f = fadeCache.get(m); if (!f) { f = m.clone(); f.transparent = true; f.opacity = 0.3; f.depthWrite = false; fadeCache.set(m, f); } return f; };
+const fadeOf = (m) => { let f = fadeCache.get(m); if (!f) { f = m.clone(); f.transparent = true; f.opacity = 0.16; f.depthWrite = false; fadeCache.set(m, f); } return f; };
 let instCache = null;
 const inst = () => instCache || (instCache = { bush: M.bushGeo(5), pine: M.pineTreeGeo(10), round: M.smallTreeGeo(1), giant: M.giantTreeGeo(21), tuft: M.grassTuftGeo(), flower: M.flowerGeo(), rock: M.rockGeo(5) });
 
@@ -31,7 +31,7 @@ export class Level {
     this.scene = scene; this.game = game; this.def = def; this.L = def.length; this.isBoss = !!def.boss;
     this.HALF = this.isBoss ? 12 : 7.5; this.look = def.sec;
     this.g = new THREE.Group(); scene.add(this.g); this.R = M.rng(seed);
-    this.nodes = []; this.obst = []; this.items = []; this.animals = []; this.hazards = []; this.cols = []; this.pits = []; this.strips = [];
+    this.nodes = []; this.obst = []; this.items = []; this.animals = []; this.hazards = []; this.cols = []; this.pits = []; this.strips = []; this.rays = [];
     // Run-Zustand
     this.elapsed = 0; this.hearts = MAX_HEARTS; this.coinsPicked = 0; this.coinsLost = 0; this.coinsEarned = 0; this.crystals = 0; this.giants = 0; this.felled = 0;
     this.gathered = {}; this.artifacts = []; this.vel = V(); this.pitT = 0; this.heartSpawn = 12; this.holdT = 0; this.started = false; this.ended = false; this.reached = false;
@@ -44,7 +44,7 @@ export class Level {
   // Bodenhöhe (Böschungen am Rand, Senken für Fluss/Abgrund)
   heightAt(x, z) {
     const ax = Math.abs(x), H = this.HALF;
-    let h = this.isBoss ? smooth(13, 20, Math.hypot(x, z)) * 3 : smooth(H + 1.1, H + 7, ax) * 3.2 + smooth(H + 7, H + 18, ax) * 3;
+    let h = this.isBoss ? smooth(21, 30, Math.hypot(x, z)) * 3 : smooth(H + 1.1, H + 7, ax) * 3.2 + smooth(H + 7, H + 18, ax) * 3;
     for (const p of this.pits) if (z > p.z0 - 0.05 && z < p.z1 + 0.05) h -= p.depth;
     return h;
   }
@@ -73,7 +73,7 @@ export class Level {
       else if (s.k === 'boulder') hz = new Boulder(this, s.zc);
       else if (s.k === 'wall') hz = new Wall(this, s.zc);
       else hz = new Energy(this, s.zc);
-      this.hazards.push(hz);
+      hz.type = s.k; this.hazards.push(hz);
     }
     // ---------- Reihen mit Bäumen, Felsen, Dornen
     const rows = []; const step = 6.6 / def.rows;
@@ -104,8 +104,8 @@ export class Level {
       while (total < t.n * 2.2 && guard++ < 120) { const kind = res === 'wood' ? (def.mix.pine ? 'pine' : 'small') : RES_NODE[res]; const p = this.freeSpot(1.6); if (p) { this.addNode(kind, p.x, p.z); total += NODES[kind].amt; } }
     }
     // ---------- Schlamm & Fallen (Punkt-Gefahren)
-    for (let i = 0; i < (o.mud || 0); i++) { const p = this.freeSpot(2.2, 18); if (p) this.hazards.push(new Mud(this, p.x, p.z, 1.6 + R() * 0.8)); }
-    for (let i = 0; i < (o.trap || 0); i++) { const p = this.freeSpot(1.4, 20); if (p) { this.hazards.push(new Trap(this, p.x, p.z)); this.cols.push({ x: p.x, z: p.z, r: 0, ghost: true, trap: true }); } }
+    for (let i = 0; i < (o.mud || 0); i++) { const p = this.freeSpot(2.2); if (p) this.hazards.push(new Mud(this, p.x, p.z, 1.6 + R() * 0.8)); }
+    for (let i = 0; i < (o.trap || 0); i++) { const p = this.freeSpot(1.4); if (p) { this.hazards.push(new Trap(this, p.x, p.z)); this.cols.push({ x: p.x, z: p.z, r: 0, ghost: true, trap: true }); } }
     // ---------- Tiere
     const an = def.animals || {};
     for (let i = 0; i < (an.bear || 0); i++) {
@@ -165,7 +165,7 @@ export class Level {
     const put = (im, n, x, z, sc, yOff = 0) => { e.set(0, R() * 6, 0); q.setFromEuler(e); s.set(sc, sc * (0.85 + R() * 0.3), sc); v.set(x, this.heightAt(x, z) + yOff, z); mtx.compose(v, q, s); im.setMatrixAt(n, mtx); };
     for (let z = -20; z < L + 40; z += 1.3) for (const sd of [-1, 1]) { if (nb >= 300) break; const x = sd * (H + 0.9 + R() * 1.2); if (this.inStrip(z, 0.5)) continue; put(bush, nb++, x, z, 0.8 + R() * 0.6, -0.1); }
     const roundShare = this.look === 'ancient' ? 0.25 : 0.4, rScale = this.look === 'ancient' ? 0.45 : 1;
-    for (let i = 0; i < 1400 && (np < 240 || nr < 160); i++) { const sd = R() < 0.5 ? -1 : 1, x = sd * (H + 2.4 + R() * 16), z = -25 + R() * (L + 70); const sc = 0.9 + R() * 0.7; if (R() > roundShare ? np < 240 : nr >= 160) { if (np < 240) put(pine, np++, x, z, sc, -0.2); } else put(round, nr++, x, z, sc * rScale, -0.2); }
+    for (let i = 0; i < 1400 && (np < 240 || nr < 160); i++) { const sd = R() < 0.5 ? -1 : 1, x = sd * (H + 2.4 + R() * 16), z = -25 + R() * (L + 70); const sc = 0.9 + R() * 0.7; if (R() > roundShare ? np < 240 : nr >= 160) { if (np < 240) put(pine, np++, x, z, sc, -0.2); } else if (this.look !== 'ancient' || Math.abs(x) > H + 6) put(round, nr++, x, z, sc * rScale, -0.2); }
     for (let i = 0; i < 50 && np < 240; i++) { const x = (R() - 0.5) * 34, z = L + 8 + R() * 25; if (Math.abs(x) < 4) continue; put(pine, np++, x, z, 1 + R() * 0.6); }
     if (this.look !== 'valley') for (let i = 0; i < 60; i++) { const sd = R() < 0.5 ? -1 : 1; put(rocks, nk++, sd * (H + 1.5 + R() * 6), -10 + R() * (L + 30), 0.6 + R() * 1.2, -0.3); }
     for (let i = 0; i < 5000 && (nt < 900 || nf < 220); i++) {
@@ -199,7 +199,7 @@ export class Level {
     const rocks = new THREE.InstancedMesh(I.rock, M.VC, 40), trees = new THREE.InstancedMesh(this.look === 'ancient' ? I.giant : I.pine, tint, 90);
     const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = V(), v = V(), e = new THREE.Euler();
     for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2, r = 13.2 + R() * 0.6; e.set(0, R() * 6, 0); q.setFromEuler(e); const sc = 0.9 + R() * 0.6; s.set(sc, sc * 0.8, sc); v.set(Math.cos(a) * r, -0.2, Math.sin(a) * r); mtx.compose(v, q, s); rocks.setMatrixAt(i, mtx); }
-    for (let i = 0; i < 90; i++) { const a = R() * Math.PI * 2, r = 15 + R() * 14; e.set(0, R() * 6, 0); q.setFromEuler(e); const sc = (0.9 + R() * 0.7) * (this.look === 'ancient' ? 0.5 : 1); s.set(sc, sc, sc); v.set(Math.cos(a) * r, this.heightAt(Math.cos(a) * r, Math.sin(a) * r) - 0.2, Math.sin(a) * r); mtx.compose(v, q, s); trees.setMatrixAt(i, mtx); }
+    for (let i = 0; i < 90; i++) { const a = R() * Math.PI * 2, r = 27 + R() * 8; e.set(0, R() * 6, 0); q.setFromEuler(e); const sc = (0.9 + R() * 0.7) * (this.look === 'ancient' ? 0.5 : 1); s.set(sc, sc, sc); v.set(Math.cos(a) * r, this.heightAt(Math.cos(a) * r, Math.sin(a) * r) - 0.2, Math.sin(a) * r); mtx.compose(v, q, s); trees.setMatrixAt(i, mtx); }
     trees.castShadow = true; rocks.castShadow = true; rocks.userData.keepGeo = trees.userData.keepGeo = true; this.g.add(rocks, trees);
     this.boss = new BOSSES[this.def.boss](this);
   }
@@ -502,7 +502,8 @@ export class Level {
     for (const t of this.nodes) {
       if (t.state === 'stand' && t.def.type === 'tree') { // Bäume zwischen Kamera und Held werden durchsichtig
         const dx = t.x - hero.pos.x, dz = t.z - hero.pos.z, back = -(dx * fx + dz * fz), side = Math.abs(dx * fz - dz * fx);
-        const hide = back > 0.3 && back < 7 && side < 2.2 + t.r; const m = hide ? fadeOf(t.mat0) : t.mat0; if (t.mesh.material !== m) t.mesh.material = m;
+        const hide = back > 0.3 && back < 9 && side < 2.2 + t.r * 1.6, near = back > 0.9 && back < 12 && side < 4.5 + t.r * 1.5; // hinter dem Helden (vor der Kamera): ganz ausblenden
+        const m = hide ? fadeOf(t.mat0) : t.mat0; if (t.mesh.material !== m) t.mesh.material = m; t.obj.visible = !near;
       }
       if (t.state === 'stand' && t.shake > 0) { t.shake = Math.max(0, t.shake - dt * 4); const a = Math.sin(t.shake * 30) * 0.05 * t.shake; t.pivot.rotation.set(a, 0, a * 0.7); }
       if (t.state === 'break') { t.fallT += dt; const s = Math.max(0, 1 - t.fallT / 0.25); t.pivot.scale.set(1 + (1 - s) * 0.3, s, 1 + (1 - s) * 0.3); if (s <= 0) { t.state = 'gone'; t.pivot.visible = false; } }
