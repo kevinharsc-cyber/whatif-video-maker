@@ -160,6 +160,84 @@
       #resUnlock { width: 100%; text-align: center; background: rgba(125, 220, 74, 0.2); border: 2px solid var(--leaf); border-radius: 12px; padding: 8px; font-size: 16px; }
       #fade { position: fixed; inset: 0; background: #0d1f10; opacity: 0; pointer-events: none; transition: opacity 0.35s; z-index: 80; }
       #fade.on { opacity: 1; }
+
+      /* ---------- Update 2.0 ---------- */
+      #coinIc { position: relative; box-shadow: inset 0 -2px 0 rgba(150, 90, 0, 0.5), 0 0 6px rgba(255, 210, 80, 0.6); }
+      #coinIc::after, .ci::after, .flycoin.coin::after { content: 'M'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8a5a06; font-size: 15px; line-height: 1; text-shadow: 0 1px 0 #fff4b8; }
+      .ci { position: relative; } .ci::after { font-size: 10px; } .flycoin.coin::after { font-size: 12px; }
+      #crysIc { filter: drop-shadow(0 0 4px #7ff0ff); }
+      #xpChip { font-size: 14px; padding: 0 10px; gap: 6px; }
+      #xpChip .xb { width: 40px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+      #xpFill { height: 100%; width: 0; background: linear-gradient(90deg, #9fd0ff, #c8a0ff); }
+      #joy.rest { opacity: 0.55; }
+      #joy.on { opacity: 1; }
+      #btnJump { position: fixed; right: 22px; bottom: calc(env(safe-area-inset-bottom) + 26px); width: 84px; height: 84px; border-radius: 50%; font-size: 34px; z-index: 12; background: radial-gradient(circle at 40% 35%, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.12)); border: 3px solid rgba(255, 255, 255, 0.5); touch-action: none; }
+      #btnJump:active { transform: scale(0.92); }
+      #runHud #packPill, body.run #packPill { left: auto; }
+      #timeBar[data-m='gold'] #timeFill { background: linear-gradient(90deg, #ffd23a, #fff3a0); }
+      #timeBar[data-m='silver'] #timeFill { background: linear-gradient(90deg, #b8c4cc, #eef4f8); }
+      #timeBar[data-m='bronze'] #timeFill { background: linear-gradient(90deg, #c8783a, #f0b080); }
+      #timeTxt { white-space: nowrap; }
+      #bossBar { position: absolute; top: calc(env(safe-area-inset-top) + 98px); left: 50%; transform: translateX(-50%); width: min(320px, 80vw); text-align: center; pointer-events: none !important; }
+      #bossName { font-size: 16px; color: #ffd0a0; text-shadow: 0 2px 3px rgba(0, 0, 0, 0.6); }
+      #bossBar .bb { height: 14px; border-radius: 7px; background: rgba(0, 0, 0, 0.45); border: 2px solid #ffd0a0; overflow: hidden; margin-top: 3px; }
+      #bossFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff4a3a, #ff9a5a); transition: width 0.3s; }
+      #levelIntro .warn { color: #ffb08a; opacity: 1; }
+      .sec { display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; color: var(--gold); margin: 6px 4px 0; }
+      .sec small { font-family: system-ui, sans-serif; font-size: 11px; color: #fff; opacity: 0.7; }
+      .lvl.boss { background: rgba(255, 120, 60, 0.14); border-color: rgba(255, 150, 80, 0.45); }
+      .lvl .tag { font-size: 11px; background: rgba(255, 255, 255, 0.16); border-radius: 8px; padding: 1px 6px; vertical-align: 2px; }
+      #sideBtns { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 64px); display: flex; flex-direction: column; gap: 8px; }
+      #sideBtns .rb { width: 48px; height: 48px; font-size: 24px; }
+      #resMedal { width: 100%; text-align: center; font-size: 16px; }
+      #resMedal .medal { font-size: 54px; line-height: 1; animation: popm 0.5s; }
+      #bSheet { max-height: 74vh; }
+      #bTitle small { font-size: 14px; color: #c8ffb0; margin-left: 6px; }
+      #bBody { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }
+      #bBody h3 { margin: 6px 0 0; font-weight: normal; font-size: 18px; color: var(--gold); }
+      #bBody h3 small { font-family: system-ui, sans-serif; font-size: 11px; color: #fff; opacity: 0.65; margin-left: 6px; }
+      .note { margin: 0; font-family: system-ui, sans-serif; font-size: 13px; opacity: 0.85; line-height: 1.35; }
+      .note b { color: var(--gold); }
+      .wide { width: 100%; min-height: 46px; border-radius: 14px; font-size: 17px; padding: 8px 10px; }
+      .sm { height: 36px; border-radius: 11px; font-size: 14px; padding: 0 10px; flex: none; }
+      .list { display: flex; flex-direction: column; gap: 6px; }
+      .row { display: flex; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 8px 10px; }
+      .row .ic { font-size: 28px; flex: none; }
+      .row .nm { flex: 1; font-size: 16px; min-width: 0; }
+      .row .nm small { display: block; font-family: system-ui, sans-serif; font-size: 12px; opacity: 0.8; }
+      .row.built { border: 2px solid rgba(125, 220, 74, 0.5); }
+      .row .ok, .quest .ok { color: var(--leaf); font-size: 20px; }
+      .needs .have { color: #c8ffb0; } .needs .miss { color: #ffb08a; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .big-num { font-size: 34px; text-align: center; color: var(--gold); }
+      .qbar { position: relative; height: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+      .qbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, var(--leaf2), var(--leaf)); }
+      .qbar span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 16px; }
+      .quest { background: rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+      .quest.done { border: 2px solid rgba(255, 201, 58, 0.7); }
+      .quest .qt { font-size: 16px; display: flex; justify-content: space-between; gap: 8px; }
+      .quest .qt small { font-family: system-ui, sans-serif; font-size: 12px; color: var(--gold); }
+      .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+      .tabs button { flex: 1; min-width: 70px; height: 38px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); font-size: 15px; }
+      .tabs button.on { background: var(--leaf2); }
+      .bgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+      .bgrid > div { background: rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; gap: 2px; }
+      .bgrid b { font-weight: normal; font-size: 22px; }
+      .bgrid small { font-family: system-ui, sans-serif; font-size: 11px; opacity: 0.85; }
+      .bgrid .unk { opacity: 0.45; }
+      .book b { font-size: 30px; }
+      #fishUI .box { gap: 12px; }
+      .pond { width: 100%; height: 120px; border-radius: 18px; background: linear-gradient(#5fb8e8, #2a6fa8); position: relative; overflow: hidden; }
+      .pond::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(170deg, transparent 0 18px, rgba(255, 255, 255, 0.12) 18px 20px); animation: wave 3s linear infinite; }
+      @keyframes wave { to { background-position: 60px 0; } }
+      .bob { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: linear-gradient(#ff4a3a 50%, #fff 50%); border: 2px solid #3a1a10; animation: bobf 1.6s ease-in-out infinite; z-index: 1; }
+      .bob.bite { animation: bite 0.25s infinite; }
+      @keyframes bobf { 50% { transform: translateY(4px); } }
+      @keyframes bite { 50% { transform: translateY(10px) scale(0.85); } }
+      #fishMeter { width: 100%; height: 26px; border-radius: 13px; background: rgba(255, 255, 255, 0.16); position: relative; overflow: hidden; border: 2px solid rgba(255, 255, 255, 0.3); }
+      #fishZone { position: absolute; top: 0; bottom: 0; background: rgba(125, 220, 74, 0.75); }
+      #fishPtr { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 8px #fff; }
+      #fishMsg { min-height: 40px; }
     </style>
   </head>
   <body>
@@ -174,7 +252,7 @@
         <button id="tContinue" class="big gold">SPIEL STARTEN</button>
         <button id="tNew" class="big wood">NEUES SPIEL</button>
         <button id="tSet" class="big glass">EINSTELLUNGEN</button>
-        <div class="ver">Prototyp · Phase 1 · Welt 1: Green Valley</div>
+        <div class="ver">Update 2.0 · 30 Level · 3 Abschnitte · 3 Bosse</div>
       </div>
     </div>
 
@@ -184,21 +262,24 @@
         <button id="btnMenu" class="rb glass">☰</button>
         <div class="pill" id="coinPill"><span class="ic" id="coinIc"></span><span id="coins">0</span></div>
         <div class="pill" id="crysPill"><span class="ic" id="crysIc"></span><span id="crys">0</span></div>
+        <div class="pill" id="xpChip">⭐ <span id="xpLv">1</span><div class="xb"><div id="xpFill"></div></div></div>
         <div class="pill" id="lvlChip">⛺ Lager</div>
       </div>
       <div id="hint" class="hidden"></div>
-      <div id="baseHud"></div>
+      <div id="baseHud"><div id="sideBtns"><button id="sbQuests" class="rb glass">📜</button><button id="sbBook" class="rb glass">📖</button><button id="sbBuild" class="rb glass">🏗️</button><button id="sbStore" class="rb glass">📦</button></div></div>
       <div id="runHud" class="hidden">
         <div class="rrow"><div id="timeBar"><div id="timeFill"></div><span id="timeTxt">☀️ 1:00</span></div><div id="hearts">❤️❤️❤️</div></div>
         <div id="prog"><div id="progFill"></div><div id="progRun"></div><div class="flag">🏁</div></div>
+        <div id="bossBar" class="hidden"><div id="bossName">Boss</div><div class="bb"><div id="bossFill"></div></div></div>
         <div id="tasks"></div>
         <div id="levelIntro" class="hidden">
           <div id="liNum">LEVEL 1</div><div id="liName">Der erste Wald</div><div id="liTasks"></div><div id="liHint"></div>
-          <div class="hold"><i>👆</i> Gedrückt halten zum Loslaufen<br /><span class="sub2">Nach links/rechts ziehen zum Lenken</span></div>
+          <div class="hold"><i>🕹️</i> Joystick bewegen zum Loslaufen<br /><span class="sub2">Unten links: laufen in alle Richtungen · ⤴️ rechts: springen</span></div>
         </div>
       </div>
       <div id="packPill"><span>🎒</span><div class="bar"><div id="packFill"></div></div><span id="packTxt">0/25</span></div>
     </div>
+    <button id="btnJump" class="hidden">⤴️</button>
     <div id="toasts"></div>
     <div id="floats"></div>
 
@@ -209,16 +290,36 @@
     </div>
     <!-- Level-Auswahl -->
     <div id="lvSheet" class="sheet hidden">
-      <div class="hd"><h2>🌲 Green Valley</h2><button class="x" id="lvX">✕</button></div>
-      <div id="lvNote">🪵 Du hast noch Holz im Rucksack – erst verkaufen!</div>
+      <div class="hd"><h2>🌲 Level wählen</h2><button class="x" id="lvX">✕</button></div>
       <div id="lvList"></div>
     </div>
 
+    <!-- Gebäude-Menü -->
+    <div id="bSheet" class="sheet hidden">
+      <div class="hd"><h2 id="bTitle"></h2><button class="x" id="bX">✕</button></div>
+      <div id="bBody"></div>
+    </div>
+    <!-- Angeln -->
+    <div id="fishUI" class="modal hidden">
+      <div class="box">
+        <h2>🎣 Angeln</h2>
+        <div class="pond"><div id="fishBob" class="bob"></div></div>
+        <div id="fishMeter" class="hidden"><div id="fishZone"></div><div id="fishPtr"></div></div>
+        <p id="fishMsg">Warte auf einen Biss …</p>
+        <button id="fishBtn" class="big dim">WARTEN …</button>
+        <button id="fishX" class="big glass">FERTIG</button>
+      </div>
+    </div>
+    <!-- Offline-Zusammenfassung -->
+    <div id="offline" class="modal hidden">
+      <div class="box"><h2>Willkommen zurück!</h2><p id="offText"></p><button id="offOk" class="big gold">SUPER!</button></div>
+    </div>
     <!-- Ergebnis -->
     <div id="results" class="modal hidden">
       <div class="box">
         <h2 id="resTitle">LEVEL GESCHAFFT!</h2>
         <p id="resSub"></p>
+        <div id="resMedal" class="hidden"></div>
         <div id="resTasks"></div>
         <div id="resStats" style="width: 100%"></div>
         <div id="resUnlock" class="hidden"></div>
