@@ -2,9 +2,9 @@
 // Lager, Baustellen-Brett und 6 Bauprojekten. Jedes Gebäude ist einzeln anklickbar (userData.click).
 import * as THREE from 'three';
 import * as M from './models.js';
-import { PROJECT_ORDER } from './data.js';
+import { BUILD_ORDER } from './data.js';
 import { makeXmasTree } from './xmas.js';
-import { nameTag, badge, makeSite, makeTradePost, makeSawmill, makeDock, makeQuestBoard, makeProject, makeBuildBoard } from './buildings.js';
+import { nameTag, badge, makeTradePost, makeSawmill, makeDock, makeQuestBoard, makeIsletBridge, makeWorkshop, makeWarehouse, makeShipyard, makeScaffold } from './buildings.js';
 
 const EX = 17.5, EZ = 14.5; // Halbachsen der Insel
 export const ZONES = {
@@ -13,23 +13,18 @@ export const ZONES = {
   run: { x: 0, z: 9.8, r: 1.9 },
 };
 export const SPAWN = { x: 0, z: -2.2 };
+// Plätze der Gebäude (Vorderseite zeigt zur Inselmitte). tag = Name über dem Gebäude, col = Kollisionsradius
 export const SPOTS = {
-  trade: { x: -11.5, z: 1.5, ry: Math.PI - 0.5, tag: 'Handelsposten', y: 4.2 },
-  saw: { x: 11.2, z: -3.4, ry: Math.PI + 0.45, tag: 'Sägewerk', y: 4.4 },
-  dock: { x: -3.5, z: -12.4, ry: 0, tag: 'Angelplatz', y: 2.2 },
-  quests: { x: 3.2, z: -5.6, ry: Math.PI, tag: 'Aufträge', y: 3.1 },
-  book: { x: -6.2, z: -4.6, ry: 0.5, tag: 'Sammelbuch', y: 2.9 },
-  store: { x: 7.2, z: 3.0, ry: 0.3, tag: 'Lager', y: 2.6 },
-  build: { x: 7.5, z: -8.6, ry: Math.PI - 0.3, tag: 'Bauprojekte', y: 2.6 },
+  markt: { x: -11.5, z: 1.5, ry: Math.PI - 0.5, tag: 'Marktplatz', y: 4.4, col: 2.0, scaf: [3.6, 3.2, 2.8] },
+  saege: { x: 11.2, z: -3.4, ry: Math.PI + 0.45, tag: 'Sägewerk', y: 4.6, col: 2.1, scaf: [4.4, 3.4, 3] },
+  hafen: { x: -3.5, z: -12.4, ry: 0, tag: 'Hafen', y: 2.4, scaf: [2.6, 2.6, 2] },
+  werkstatt: { x: -5.8, z: 6.6, ry: 2.27, tag: 'Werkstatt', y: 4.2, col: 1.9, scaf: [3.6, 3, 2.8] },
+  lager: { x: 11.0, z: 6.2, ry: -2.0, tag: 'Lagerhaus', y: 4.4, col: 2.0, scaf: [3.6, 3.2, 2.6] },
+  werft: { x: 26.6, z: -6.4, ry: -Math.PI / 2, tag: 'Bootswerft', y: 3.8, scaf: [3.2, 3.2, 2.6] },
+  quests: { x: 3.2, z: -5.6, ry: Math.PI, tag: 'Aufträge', y: 3.1, col: 1.1 },
+  book: { x: -6.2, z: -4.6, ry: 0.5, tag: 'Sammelbuch', y: 2.9, col: 1.7 },
 };
-export const PROJ_POS = {
-  bridge: { x: 16.6, z: -6, ry: Math.PI / 2 },
-  tower: { x: -14, z: -4.8, ry: 0, col: 1.4 },
-  market: { x: -7, z: 9.4, ry: Math.PI + 0.3, col: 2.6 },
-  warehouse: { x: 12.4, z: 7.2, ry: Math.PI - 0.6, col: 2.3 },
-  harbor: { x: 7, z: -12.6, ry: 0 },
-  research: { x: -12.6, z: 8.4, ry: Math.PI - 0.7, col: 1.7 },
-};
+export const BRIDGE_POS = { x: 16.6, z: -6, ry: Math.PI / 2 };
 const ISLET = { x: 26.2, z: -6, r: 3.6 };
 export const XMAS_POS = { x: 6.0, z: 8.4 }; // Weihnachtsbaum (nur während des Events)
 
@@ -73,20 +68,15 @@ export class Base {
     // Bodenfelder
     this.pads = {
       sell: this.add(M.makePad([['VERKAUFEN', 92, '#fff4d6']], 'rgba(226,128,52,0.55)', 3.4), ZONES.sell.x, 0, ZONES.sell.z),
-      upgrade: this.add(M.makePad([['UPGRADES', 96, '#f3e6ff']], 'rgba(140,86,200,0.5)', 3.4), ZONES.upgrade.x, 0, ZONES.upgrade.z),
+      upgrade: this.add(M.makePad([['AUSRÜSTUNG', 80, '#f3e6ff']], 'rgba(140,86,200,0.5)', 3.4), ZONES.upgrade.x, 0, ZONES.upgrade.z),
       run: this.add(M.makePad([['IN DEN', 84, '#eaffd6'], ['WALD', 110, '#eaffd6']], 'rgba(80,170,70,0.55)', 3.4), ZONES.run.x, 0, ZONES.run.z),
     };
     for (const k in this.pads) this.pads[k].position.y = 0.04;
     // Holz-Ankauf
     this.stand = this.clickable(this.add(M.makeSellStand(), ZONES.sell.x + 0.6, 0, 4.4, Math.PI), 'sell'); this.colliders.push({ x: ZONES.sell.x + 0.6, z: 4.4, r: 0.9 }, { x: ZONES.sell.x - 0.2, z: 4.4, r: 0.8 }, { x: ZONES.sell.x + 1.4, z: 4.4, r: 0.8 });
-    // Lager (Holzstapel)
     const S = SPOTS;
-    this.pile = this.clickable(new THREE.Group(), 'store'); this.add(this.pile, S.store.x, 0, S.store.z, S.store.ry); this.colliders.push({ x: S.store.x, z: S.store.z, r: 1.4 });
-    this.pileLogs = [];
+    this.pile = new THREE.Group(); this.pileLogs = [];
     for (let i = 0; i < 60; i++) { const l = M.makeLog(); l.scale.set(1.4, 2.6, 1.4); const row = Math.floor(i / 10), k = i % 10; l.rotation.x = Math.PI / 2; l.position.set((k % 5 - 2) * 0.32 + (row % 2) * 0.16, 0.16 + row * 0.28, Math.floor(k / 5) * 0.75 - 0.37); l.visible = false; this.pile.add(l); this.pileLogs.push(l); }
-    const pileBase = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 1.9), M.mat('#7a5232')); pileBase.position.y = 0.05; this.pile.add(pileBase);
-    // Werkstatt
-    this.bench = this.clickable(this.add(M.makeWorkbench(), ZONES.upgrade.x - 0.6, 0, 4.4, Math.PI), 'upgrade'); this.colliders.push({ x: ZONES.upgrade.x - 0.6, z: 4.4, r: 0.8 }, { x: ZONES.upgrade.x - 1.2, z: 4.4, r: 0.7 }, { x: ZONES.upgrade.x, z: 4.4, r: 0.7 });
     // Zelt (= Sammelbuch) + Lagerfeuer
     this.tent = this.clickable(this.add(M.makeTent(), S.book.x, 0, S.book.z, S.book.ry), 'book'); this.colliders.push({ x: S.book.x, z: S.book.z, r: 1.7 });
     this.fire = this.add(M.makeCampfire(), -2.6, 0, -5.2); this.colliders.push({ x: -2.6, z: -5.2, r: 0.6 });
@@ -107,19 +97,20 @@ export class Base {
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.7, 0.28), am); shaft.position.y = 1.05; arrow.add(head, shaft); arrow.visible = false; g.add(arrow); this.arrow = arrow;
   }
   buildings() {
-    const S = SPOTS;
-    this.trade = this.clickable(this.add(makeTradePost(), S.trade.x, 0, S.trade.z, S.trade.ry), 'trade'); this.colliders.push({ x: S.trade.x, z: S.trade.z, r: 2.0 });
-    this.saw = this.clickable(this.add(makeSawmill(), S.saw.x, 0, S.saw.z, S.saw.ry), 'saw'); this.colliders.push({ x: S.saw.x, z: S.saw.z, r: 2.1 });
-    this.dock = this.clickable(this.add(makeDock(false), S.dock.x, 0, S.dock.z, S.dock.ry), 'dock');
-    this.board = this.clickable(this.add(makeQuestBoard(), S.quests.x, 0, S.quests.z, S.quests.ry), 'quests'); this.colliders.push({ x: S.quests.x, z: S.quests.z, r: 1.1 });
-    this.buildBoard = this.clickable(this.add(makeBuildBoard(), S.build.x, 0, S.build.z, S.build.ry), 'build'); this.colliders.push({ x: S.build.x, z: S.build.z, r: 0.9 });
-    for (const id in S) this.tag(id, S[id].tag, S[id].x, S[id].y, S[id].z);
-    for (const id of PROJECT_ORDER) {
-      const P = PROJ_POS[id];
-      const site = makeSite(id === 'bridge' ? 2.4 : id === 'harbor' ? 3.6 : 3, id === 'harbor' ? 2.4 : 3); this.sites[id] = this.clickable(this.add(site, P.x - (id === 'bridge' ? 1.2 : 0), 0, P.z + (id === 'harbor' ? 1.4 : 0), P.ry), 'build');
-      const m = this.clickable(this.add(makeProject(id), P.x, 0, P.z, P.ry), 'build'); m.visible = false; this.projects[id] = m;
-      if (P.col) this.colliders.push({ x: P.x, z: P.z, r: P.col, on: false, proj: id });
+    const S = SPOTS, mk = { markt: makeTradePost, saege: makeSawmill, hafen: () => makeDock(false), werkstatt: makeWorkshop, lager: makeWarehouse, werft: makeShipyard };
+    this.bld = {}; this.scaf = {};
+    for (const id of BUILD_ORDER) {
+      const P = S[id], m = this.clickable(this.add(mk[id](), P.x, 0, P.z, P.ry), id); this.bld[id] = m;
+      if (P.col) this.colliders.push({ x: P.x, z: P.z, r: P.col });
+      // Gerüst + Arbeiter für die Bauzeit (nur sichtbar, solange gebaut wird)
+      const sc = makeScaffold(...P.scaf); sc.visible = false; this.add(sc, P.x, 0, P.z, P.ry); this.scaf[id] = sc;
     }
+    // Holzstapel steht auf der Palette des Lagerhauses
+    this.pile.position.set(0, 0.12, 0.4); this.pile.scale.setScalar(0.95); this.bld.lager.add(this.pile);
+    this.colliders.push({ x: S.werft.x, z: S.werft.z, r: 1.6, on: false, islet: true });
+    this.board = this.clickable(this.add(makeQuestBoard(), S.quests.x, 0, S.quests.z, S.quests.ry), 'quests'); this.colliders.push({ x: S.quests.x, z: S.quests.z, r: 1.1 });
+    for (const id in S) this.tag(id, S[id].tag, S[id].x, S[id].y, S[id].z);
+    this.isletBridge = this.add(makeIsletBridge(), BRIDGE_POS.x - 1.2, 0, BRIDGE_POS.z, BRIDGE_POS.ry); this.isletBridge.visible = false;
     // Weihnachtsbaum mit Adventskalender (sichtbar vom 1.12. bis 6.1.)
     this.xtree = this.clickable(this.add(makeXmasTree(), XMAS_POS.x, 0, XMAS_POS.z, 0), 'xmas'); this.xtree.visible = false;
     this.xcol = { x: XMAS_POS.x, z: XMAS_POS.z, r: 1.45, on: false }; this.colliders.push(this.xcol);
@@ -131,8 +122,7 @@ export class Base {
   }
   nearBuilding(x, z, m = 3.4) {
     for (const s of Object.values(SPOTS)) if (Math.hypot(x - s.x, z - s.z) < m) return true;
-    for (const s of Object.values(PROJ_POS)) if (Math.hypot(x - s.x, z - s.z) < m) return true;
-    if (Math.abs(x - SPOTS.dock.x) < 1.6 && z < -9) return true;
+    if (Math.abs(x - SPOTS.hafen.x) < 1.6 && z < -9) return true;
     if (Math.hypot(x - XMAS_POS.x, z - XMAS_POS.z) < m) return true;
     return false;
   }
@@ -167,51 +157,61 @@ export class Base {
   }
   // Optik an den Spielstand anpassen
   sync(st) {
-    this.trade.userData.setLevel(st.trade.lvl);
-    this.saw.userData.setLevel(st.saw.lvl);
-    this.dock.userData.setBuilt(!!st.dock.built); this.dockBuilt = !!st.dock.built;
-    for (const id of PROJECT_ORDER) { const b = !!st.projects[id]; this.projects[id].visible = b; this.sites[id].visible = !b; }
-    for (const c of this.colliders) if (c.proj) c.on = !!st.projects[c.proj];
-    this.bridgeBuilt = !!st.projects.bridge;
+    for (const id of BUILD_ORDER) this.bld[id].userData.setLevel(st.b[id] || 0);
+    this.dockBuilt = (st.b.hafen || 0) >= 1; this.bridgeBuilt = (st.b.hafen || 0) >= 3;
+    this.isletBridge.visible = this.bridgeBuilt; this.tags.werft.visible = this.bld.werft.visible = this.bridgeBuilt;
+    for (const c of this.colliders) if (c.islet) c.on = this.bridgeBuilt;
+    this.setBuild(st.build);
     const stored = Object.values(st.store || {}).reduce((a, b) => a + b, 0);
     this.setPile(stored * 2);
-    const sd = this.saw.userData, planks = st.store.planks || 0;
-    sd.planks.forEach((p, i) => (p.visible = st.saw.lvl > 0 && planks > i * 4));
-    sd.running = st.saw.lvl > 0 && (st.store.wood || 0) > 0;
+    const sd = this.bld.saege.userData, planks = st.store.planks || 0, sl = st.b.saege || 0;
+    sd.planks.forEach((p, i) => (p.visible = sl > 0 && planks > i * 4));
+    sd.running = sl > 0 && (st.store.wood || 0) > 0;
+    const hd = this.bld.hafen.userData, out = (st.ships?.boats || []).filter(Boolean).length; hd.boat.visible = out < 1; hd.boat2.visible = out < 2;
   }
-  setBadges(quests, trade, xmas = 0) { this.badges.quests.visible = quests > 0; this.badges.trade.visible = trade; this.badges.xmas.visible = this.xmasOn && xmas > 0; }
+  // Baustelle zeigen (Gerüst + Arbeiter + Countdown) – null = nichts im Bau
+  setBuild(b) { for (const id in this.scaf) this.scaf[id].visible = !!b && b.id === id; this.building = b ? b.id : null; }
+  setTimer(txt, prog) { if (this.building) this.scaf[this.building].userData.setText(txt, prog); }
+  // Gebäude fertig: kurz hüpfen lassen
+  pop(id) { this.popT = { id, t: 0 }; }
+  focus(id) { return SPOTS[id]; }
+  setBadges(quests, b = {}, xmas = 0) { this.badges.quests.visible = quests > 0; for (const id of BUILD_ORDER) this.badges[id].visible = !!b[id]; this.badges.xmas.visible = this.xmasOn && xmas > 0; this.badges.werft.visible &&= this.bridgeBuilt; }
   setXmas(on) { this.xmasOn = on; this.xtree.visible = on; this.tags.xmas.visible = on; this.xcol.on = on; if (!on) this.badges.xmas.visible = false; }
   setPile(stored) { const n = Math.min(this.pileLogs.length, Math.floor(stored / 8)); this.pileLogs.forEach((l, i) => (l.visible = i < n)); }
-  pileTop(out = new THREE.Vector3()) { return out.set(SPOTS.store.x, 0.6 + Math.min(5, Math.floor(this.pileLogs.filter((l) => l.visible).length / 10)) * 0.28, SPOTS.store.z); }
+  pileTop(out = new THREE.Vector3()) { this.pile.updateWorldMatrix(true, false); return this.pile.localToWorld(out.set(0, 0.6 + Math.min(5, Math.floor(this.pileLogs.filter((l) => l.visible).length / 10)) * 0.28, 0)); }
   standDrop(out = new THREE.Vector3()) { return out.set(ZONES.sell.x + 1.1, 1.1, 4.3); }
   pointArrow(zone) { if (!zone) { this.arrow.visible = false; return; } const z = ZONES[zone] || SPOTS[zone]; if (!z) return; this.arrow.visible = true; this.arrowZone = z; }
   // innerhalb der Insel halten + Kollision
   constrain(pos, r) {
     const ex = EX - 1.6, ez = EZ - 1.6; const k = (pos.x / ex) ** 2 + (pos.z / ez) ** 2;
     const onBridge = Math.abs(pos.x) < 1.6 && pos.z > ez - 2;
-    const onDock = this.dockBuilt && Math.abs(pos.x - SPOTS.dock.x) < 0.75 && pos.z < -ez + 2 && pos.z > SPOTS.dock.z - 5.0;
-    const onProjBridge = this.bridgeBuilt && Math.abs(pos.z - PROJ_POS.bridge.z) < 0.9 && pos.x > ex - 2 && pos.x < ISLET.x;
+    const onDock = this.dockBuilt && Math.abs(pos.x - SPOTS.hafen.x) < 0.75 && pos.z < -ez + 2 && pos.z > SPOTS.hafen.z - 5.0;
+    const onProjBridge = this.bridgeBuilt && Math.abs(pos.z - BRIDGE_POS.z) < 0.9 && pos.x > ex - 2 && pos.x < ISLET.x;
     const onIslet = this.bridgeBuilt && Math.hypot(pos.x - ISLET.x, pos.z - ISLET.z) < ISLET.r - 0.4;
     if (k > 1 && !onBridge && !onDock && !onProjBridge && !onIslet) { const s = 1 / Math.sqrt(k); pos.x *= s; pos.z *= s; }
-    if (onIslet) { const dx = pos.x - ISLET.x, dz = pos.z - ISLET.z, d = Math.hypot(dx, dz), m = ISLET.r - 0.5; if (d > m && !(Math.abs(pos.z - PROJ_POS.bridge.z) < 0.9 && pos.x < ISLET.x)) { pos.x = ISLET.x + (dx / d) * m; pos.z = ISLET.z + (dz / d) * m; } }
+    if (onIslet) { const dx = pos.x - ISLET.x, dz = pos.z - ISLET.z, d = Math.hypot(dx, dz), m = ISLET.r - 0.5; if (d > m && !(Math.abs(pos.z - BRIDGE_POS.z) < 0.9 && pos.x < ISLET.x)) { pos.x = ISLET.x + (dx / d) * m; pos.z = ISLET.z + (dz / d) * m; } }
     if (pos.z > EZ - 1.0) pos.z = EZ - 1.0;
     for (const c of this.colliders) { if (c.on === false) continue; const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = c.r + r; if (d < m && d > 1e-4) { pos.x = c.x + (dx / d) * m; pos.z = c.z + (dz / d) * m; } }
   }
   update(dt, t) {
     this.wt.offset.x = Math.sin(t * 0.1) * 0.02; this.wt.offset.y = t * 0.004;
     const [f1, f2] = this.fire.userData.flames; const fl = 1 + Math.sin(t * 17) * 0.08 + Math.sin(t * 23) * 0.06; f1.scale.set(1, fl, 1); f2.scale.set(1, 2 - fl, 1);
-    this.bench.userData.gear.rotation.z += dt * 0.8;
-    const coin = this.trade.userData.coin; coin.rotation.y = t * 2; coin.position.y += Math.sin(t * 3) * 0.002;
-    const sd = this.saw.userData;
+    const W = this.bld.werkstatt.userData; if (W.gear) W.gear.rotation.z += dt * 0.8; if (W.fire) W.fire.scale.setScalar(1 + Math.sin(t * 13) * 0.12);
+    const coin = this.bld.markt.userData.coin; coin.rotation.y = t * 2; coin.position.y += Math.sin(t * 3) * 0.002;
+    const sd = this.bld.saege.userData;
     if (sd.running) {
       sd.saw.rotation.y += dt * 18; sd.mill.userData.beltTex.offset.x -= dt * 0.6;
       for (const l of sd.logs) { l.position.x += dt * 0.7; if (l.position.x > 2.2) l.position.x = -2.2; l.visible = Math.abs(l.position.x - 0.2) > 0.25 || l.position.x < 0.2; }
     }
-    this.dock.userData.bob.position.y = -0.8 + Math.sin(t * 2.4) * 0.04;
-    const P = this.projects;
-    if (P.tower.userData.flag) P.tower.userData.flag.rotation.y = Math.sin(t * 3) * 0.4;
-    if (P.harbor.userData.boat) { P.harbor.userData.boat.position.y = -0.55 + Math.sin(t * 1.3) * 0.06; P.harbor.userData.boat.rotation.z = Math.sin(t * 1.1) * 0.05; }
-    if (P.research.userData.spin) { P.research.userData.spin.rotation.y = t * 1.5; P.research.userData.scope.rotation.z = Math.sin(t * 0.3) * 0.3; }
+    if (sd.wheel) sd.wheel.rotation.x -= dt * 0.9;
+    const hd = this.bld.hafen.userData; hd.bob.position.y = -0.8 + Math.sin(t * 2.4) * 0.04;
+    for (const b of [hd.boat, hd.boat2]) { b.position.y = -0.55 + Math.sin(t * 1.3 + b.position.x) * 0.06; b.rotation.z = Math.sin(t * 1.1 + b.position.x) * 0.05; }
+    if (hd.lamp) hd.lamp.material.emissiveIntensity = 1.2 + Math.sin(t * 2) * 0.5;
+    const cr = this.bld.lager.userData.crane; if (cr) cr.rotation.y = Math.sin(t * 0.4) * 0.8;
+    // Baustelle: Arbeiter hämmert
+    if (this.building) { const u = this.scaf[this.building].userData; u.arm.rotation.x = -0.6 - Math.abs(Math.sin(t * 7)) * 1.2; u.worker.position.y = Math.abs(Math.sin(t * 7)) * 0.03; }
+    // Fertigstellung: Gebäude hüpft kurz
+    if (this.popT) { const p = this.popT; p.t += dt; const k = Math.min(1, p.t / 0.6), s = 1 + Math.sin(k * Math.PI) * 0.18 * (1 - k * 0.5); this.bld[p.id].scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s)); if (k >= 1) { this.bld[p.id].scale.set(1, 1, 1); this.popT = null; } }
     if (this.xmasOn) { const L = this.xtree.userData; L.lights.forEach((m, i) => (m.emissiveIntensity = 0.35 + 0.65 * (Math.sin(t * 3 + i * 1.7) > 0 ? 1 : 0.2))); L.star.rotation.y = t * 0.8; }
     for (const id in this.badges) { const b = this.badges[id]; if (b.visible) b.scale.setScalar(0.7 + Math.abs(Math.sin(t * 4)) * 0.12); }
     if (this.arrow.visible) { const z = this.arrowZone; this.arrow.position.set(z.x, 1.3 + Math.abs(Math.sin(t * 3.2)) * 0.6 + (z.r ? 0 : 1.5), z.z); this.arrow.rotation.y += dt * 2; }

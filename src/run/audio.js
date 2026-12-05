@@ -68,5 +68,11 @@ export const SFX = {
   throw: () => noise(0.2, 2000, 0.05, 0, 'bandpass', 1),
   splat: () => { noise(0.15, 600, 0.2, 0, 'lowpass'); tone(200, 80, 0.15, 'sine', 0.15); },
   reel: () => { for (let i = 0; i < 6; i++) tone(1200 + i * 50, 1200 + i * 50, 0.02, 'square', 0.02, i * 0.03); },
+  // Update 3.0: eigene, kurze und leise Sounds für wichtige Momente
+  upgrade: () => { tone(784, 784, 0.07, 'triangle', 0.07); tone(1175, 1175, 0.12, 'triangle', 0.07, 0.07); }, // Kauf bestätigt
+  goal: () => [659, 880, 1319].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.09, i * 0.08)), // Levelziel erreicht
+  built: () => { [0, 0.16, 0.32].forEach((d) => { noise(0.06, 2200, 0.08, d, 'bandpass', 3); tone(330, 220, 0.08, 'square', 0.03, d); }); [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.3, 'sine', 0.07, 0.5 + i * 0.07)); }, // Hämmern + Glöckchen
+  bossWin: () => { [392, 523, 659, 784].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.1, i * 0.1)); [1046, 1319, 1568].forEach((f) => tone(f, f, 0.9, 'triangle', 0.07, 0.45)); noise(0.6, 6000, 0.03, 0.45); },
+  unlock: () => { [523, 659, 784, 1046, 1319].forEach((f, i) => tone(f, f * 1.01, 0.35, 'sine', 0.08, i * 0.09)); [2093, 2637, 3136].forEach((f, i) => tone(f, f, 0.5, 'sine', 0.035, 0.5 + i * 0.06)); },
   bite: () => { tone(500, 900, 0.1, 'sine', 0.1); noise(0.15, 1500, 0.08, 0.05, 'bandpass', 1); },
 };

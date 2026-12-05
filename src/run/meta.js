@@ -1,5 +1,6 @@
-// Meta-Systeme: Aufträge (täglich/wöchentlich), passives Einkommen, Sägewerk, Offline-Fortschritt, Sammelbuch, Angeln
-import { QUEST_POOL, TRADE, SAWMILL, FISH, ANIMALS, RES, RES_ORDER, ARTIFACTS, TROPHIES, BOOK_REWARD } from './data.js';
+// Meta-Systeme: Aufträge (täglich/wöchentlich), Sammelbuch, Angeln (Gebäude & Produktion: island.js)
+import { QUEST_POOL, FISH, ANIMALS, RES, RES_ORDER, ARTIFACTS, TROPHIES, BOOK_REWARD } from './data.js';
+import { priceBonus, rareFishMul } from './island.js';
 
 // ---------------------------------------------------------------- Datum
 export function dayKey(d = new Date()) { return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
@@ -28,46 +29,9 @@ export function trackQuest(st, ev, n = 1) {
 }
 export function claimable(st) { return [...st.quests.daily, ...st.quests.weekly].filter((q) => q.done && !q.claimed).length; }
 
-// ---------------------------------------------------------------- Boni aus Bauprojekten
-export const priceMult = (st) => (st.projects.market ? 1.1 : 1);
-export const xpMult = (st) => (st.projects.tower ? 1.15 : 1);
-
-// ---------------------------------------------------------------- Handelsposten: Münzen pro Minute, gedeckelt auf 8 Stunden
-export const tradeRate = (st) => TRADE.rate[st.trade.lvl] || 0;
-export const tradeCap = (st) => tradeRate(st) * 60 * TRADE.offlineH;
-// ---------------------------------------------------------------- Sägewerk
-export const sawSec = (st) => (SAWMILL.sec[st.saw.lvl] || 0) / (st.projects.warehouse ? 1.5 : 1);
-export const goodsSec = (st) => (SAWMILL.goodsSec[st.saw.lvl] || 0) / (st.projects.warehouse ? 1.5 : 1);
-
-// Wirtschaft weiterlaufen lassen (dt in Sekunden) → { planks, goods, coins }
-export function tickEconomy(st, dt) {
-  const out = { planks: 0, goods: 0, coins: 0 };
-  const r = tradeRate(st);
-  if (r > 0) { const before = st.trade.bank; st.trade.bank = Math.min(tradeCap(st), st.trade.bank + (r / 60) * dt); out.coins = st.trade.bank - before; }
-  const ss = sawSec(st);
-  if (ss > 0) {
-    if ((st.store.wood || 0) > 0) {
-      st.saw.prog += dt / ss; const n = Math.min(Math.floor(st.saw.prog), st.store.wood);
-      if (n > 0) { st.saw.prog -= n; st.store.wood -= n; st.store.planks = (st.store.planks || 0) + n; out.planks = n; }
-      if (st.store.wood <= 0) st.saw.prog = 0;
-    }
-    const gs = goodsSec(st);
-    if (gs > 0 && (st.store.planks || 0) >= 3) {
-      st.saw.gprog += dt / gs; const n = Math.min(Math.floor(st.saw.gprog), Math.floor(st.store.planks / 3));
-      if (n > 0) { st.saw.gprog -= n; st.store.planks -= n * 3; st.store.goods = (st.store.goods || 0) + n; out.goods = n; }
-    }
-  }
-  return out;
-}
-// Fortschritt, während die App zu war (max. 8 Stunden). null, wenn kürzer als 1 Minute.
-export function offlineProgress(st) {
-  const now = Date.now(), away = Math.max(0, (now - (st.lastSeen || now)) / 1000);
-  if (away < 60) return null;
-  const secs = Math.min(away, TRADE.offlineH * 3600);
-  const r = tickEconomy(st, secs);
-  if (r.coins < 1 && !r.planks && !r.goods) return null;
-  return { secs: away, capped: away > secs, ...r };
-}
+// ---------------------------------------------------------------- Boni (aus den Gebäuden der Insel)
+export const priceMult = (st) => 1 + priceBonus(st);
+export const xpMult = () => 1;
 
 // ---------------------------------------------------------------- Sammelbuch
 export const BOOK = {
@@ -95,10 +59,10 @@ export function fishParams(st) {
   };
 }
 export function rollFish(st, rnd = Math.random) {
-  const rareMul = (1 + 0.45 * (st.dock.up.rare - 1)) * (st.projects.harbor ? 2 : 1);
+  const rareMul = (1 + 0.45 * (st.dock.up.rare - 1)) * rareFishMul(st);
   const list = Object.entries(FISH).map(([k, f]) => [k, f.w * (f.rare ? rareMul : 1)]);
   let a = rnd() * list.reduce((s, [, w]) => s + w, 0);
   for (const [k, w] of list) { a -= w; if (a <= 0) return k; }
   return 'trout';
 }
-export const fishPrice = (st, k) => Math.round(FISH[k].price * (1 + 0.2 * (st.dock.up.bait - 1)) * (st.projects.harbor ? 1.25 : 1) * priceMult(st));
+export const fishPrice = (st, k) => Math.round(FISH[k].price * (1 + 0.2 * (st.dock.up.bait - 1)) * priceMult(st));

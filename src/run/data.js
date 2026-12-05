@@ -183,6 +183,10 @@ export function taskText(t) {
   }
 }
 export const fmt = (n) => Math.floor(n).toLocaleString('de-DE');
+// Dauer lesbar: 90 → „1:30 Min“, 5400 → „1 Std 30 Min“
+export const fmtDur = (s) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} Min` : `${Math.floor(s / 3600)} Std${s % 3600 >= 60 ? ` ${Math.round((s % 3600) / 60)} Min` : ''}`);
+// Restzeit als Uhr: 3725 → „1:02:05“, 125 → „2:05“
+export const fmtLeft = (s) => { s = Math.max(0, Math.ceil(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 export const fmtTime = (s) => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 // ------------------------------------------------------------------ Tiere (Sammelbuch)
@@ -218,22 +222,82 @@ export const FISH_UP = {
   rare: { name: 'Seltenheit', icon: '✨', max: 5, desc: 'Mehr seltene Fische', cost: (l) => nice(400 * Math.pow(2.1, l - 1)) },
 };
 
-// ------------------------------------------------------------------ Gebäude der Basis
-// Handelsposten: passives Einkommen pro Minute (bewusst kleiner als im GDD, sonst bricht die Wirtschaft – siehe Doku)
-export const TRADE = { rate: [0, 10, 20, 35, 60, 100], cost: [500, 1500, 4000, 10000, 25000], offlineH: 8 };
-// Sägewerk: Sekunden pro Brett (1 Holz → 1 Brett), ab Stufe 3 auch Holzwaren (3 Bretter → 1 Holzware)
-export const SAWMILL = { sec: [0, 6, 4, 2.5, 1.6], goodsSec: [0, 0, 0, 12, 8], cost: [{ coins: 900, wood: 40 }, { coins: 3000, planks: 60 }, { coins: 8000, planks: 150, hardwood: 40 }, { coins: 20000, planks: 300, metal: 20 }] };
-export const DOCK = { cost: 300 };
-// Bauprojekte (dauerhafte Boni)
-export const PROJECTS = {
-  bridge: { name: 'Brücke', icon: '🌉', desc: 'Verbindet die Nachbarinsel. +5 % Münzwert im Level', need: { coins: 2000, wood: 80, stone: 30 } },
-  tower: { name: 'Aussichtsturm', icon: '🗼', desc: '+15 % Erfahrung', need: { coins: 4000, hardwood: 40, stone: 40 } },
-  market: { name: 'Marktplatz', icon: '🏪', desc: '+10 % Verkaufspreis für alles', need: { coins: 6000, planks: 80, copper: 15 } },
-  warehouse: { name: 'Lagerhaus', icon: '🏚️', desc: 'Sägewerk +50 % schneller', need: { coins: 8000, planks: 120, hardwood: 60, stone: 60 } },
-  harbor: { name: 'Hafen', icon: '⚓', desc: 'Seltene Fische ×2, Fische +25 % wert', need: { coins: 12000, planks: 150, copper: 25, rcrystal: 8 } },
-  research: { name: 'Forschungshütte', icon: '🔭', desc: '+1 Kristall pro geschafftem Level, +0.5 m Magnet', need: { coins: 20000, ancient: 40, mcrystal: 12, parts: 20, metal: 15 } },
+// ------------------------------------------------------------------ Heimatinsel: 6 Gebäude mit Ausbaustufen + Bauzeit
+// Jede Stufe: cost (Münzen + Rohstoffe aus Lager/Rucksack), time (Sekunden Bauzeit, läuft auch offline weiter), eff (Text)
+// Stufe 4 braucht die Riverlands (Boss 1 besiegt), Stufe 5 den Ancient Forest (Boss 2 besiegt).
+export const OFFLINE_H = 8; // passives Einkommen/Produktion zählt höchstens 8 Stunden
+export const BUILDINGS = {
+  werkstatt: {
+    name: 'Werkstatt', icon: '🔨', max: 5, start: 1, unlock: 1,
+    role: 'Hier verbesserst du Axt, Rucksack, Tempo, Magnet und Schutz. Jede Stufe erlaubt bessere Ausrüstung.',
+    levels: [null,
+      { cost: {}, time: 0, eff: 'Ausrüstung bis Stufe 2' },
+      { cost: { coins: 400, wood: 40 }, time: 180, eff: 'Ausrüstung bis Stufe 4 · Dach & Werkzeugwand' },
+      { cost: { coins: 2500, wood: 60, stone: 40 }, time: 1200, eff: 'Ausrüstung bis Stufe 6 · Werkstatt-Hütte' },
+      { cost: { coins: 9000, planks: 120, copper: 20 }, time: 3600, eff: 'Ausrüstung bis Stufe 8 · Schmiede mit Esse' },
+      { cost: { coins: 30000, metal: 40, parts: 20 }, time: 7200, eff: 'Ausrüstung bis Stufe 10 · Meisterschmiede' },
+    ],
+  },
+  lager: {
+    name: 'Lagerhaus', icon: '📦', max: 5, start: 1, unlock: 1,
+    role: 'Bewahrt deine Rohstoffe auf. Je größer, desto mehr passt hinein – das Sägewerk produziert nur, solange Platz ist.',
+    cap: [0, 150, 400, 1000, 2500, 6000],
+    levels: [null,
+      { cost: {}, time: 0, eff: 'Platz für 150 Teile' },
+      { cost: { coins: 600, wood: 60 }, time: 300, eff: 'Platz für 400 Teile · Unterstand' },
+      { cost: { coins: 3000, wood: 100, stone: 60 }, time: 1800, eff: 'Platz für 1.000 Teile · Lagerhalle' },
+      { cost: { coins: 10000, planks: 150, hardwood: 60 }, time: 3600, eff: 'Platz für 2.500 Teile · Ladekran' },
+      { cost: { coins: 28000, planks: 300, metal: 30 }, time: 9000, eff: 'Platz für 6.000 Teile · zweite Halle' },
+    ],
+  },
+  markt: {
+    name: 'Marktplatz', icon: '🏪', max: 5, start: 0, unlock: 3,
+    role: 'Hier verkaufst du Rohstoffe. Händler bringen dir außerdem Münzen – auch wenn du nicht spielst (bis 8 Stunden).',
+    rate: [0, 10, 20, 35, 60, 100], bonus: [0, 0, 0.05, 0.1, 0.15, 0.2],
+    levels: [null,
+      { cost: { coins: 300, wood: 30 }, time: 120, eff: 'Verkaufen · 10 Münzen/Min' },
+      { cost: { coins: 1500, wood: 60, stone: 30 }, time: 720, eff: '20 Münzen/Min · Preise +5 %' },
+      { cost: { coins: 5000, planks: 60, hardwood: 30 }, time: 2400, eff: '35 Münzen/Min · +10 % · Tagesangebot (+50 % auf einen Rohstoff)' },
+      { cost: { coins: 12000, planks: 120, copper: 25 }, time: 5400, eff: '60 Münzen/Min · Preise +15 %' },
+      { cost: { coins: 30000, goods: 25, metal: 20 }, time: 10800, eff: '100 Münzen/Min · Preise +20 %' },
+    ],
+  },
+  saege: {
+    name: 'Sägewerk', icon: '🪚', max: 5, start: 0, unlock: 5,
+    role: 'Holzfäller bringen automatisch Holz ins Lager, die Säge macht daraus Bretter – und ab Stufe 3 wertvolle Holzwaren.',
+    wood: [0, 2, 4, 7, 11, 16], sec: [0, 6, 4, 2.5, 1.6, 1.1], goodsSec: [0, 0, 0, 12, 8, 5],
+    levels: [null,
+      { cost: { coins: 800, wood: 50 }, time: 300, eff: '2 Holz/Min · 1 Brett alle 6 s' },
+      { cost: { coins: 3000, wood: 80, planks: 30 }, time: 900, eff: '4 Holz/Min · Brett alle 4 s · Holzplatz' },
+      { cost: { coins: 8000, planks: 120, hardwood: 40 }, time: 2700, eff: '7 Holz/Min · Holzwaren · zweites Band' },
+      { cost: { coins: 18000, planks: 250, metal: 15 }, time: 5400, eff: '11 Holz/Min · Brett alle 1,6 s · Wasserrad' },
+      { cost: { coins: 40000, goods: 40, metal: 40, parts: 15 }, time: 10800, eff: '16 Holz/Min · Großsägewerk' },
+    ],
+  },
+  hafen: {
+    name: 'Hafen', icon: '⚓', max: 5, start: 0, unlock: 7,
+    role: 'Angeln, Schiffsaufträge und der Weg zur Nachbarinsel.',
+    levels: [null,
+      { cost: { coins: 300, wood: 30 }, time: 180, eff: 'Angelsteg · Angeln' },
+      { cost: { coins: 3000, planks: 50, stone: 30 }, time: 1200, eff: 'Kai mit Boot · Schiffsaufträge (1 Boot)' },
+      { cost: { coins: 8000, planks: 120, copper: 15 }, time: 2700, eff: 'Brücke zur Nachbarinsel · Bootswerft-Bauplatz' },
+      { cost: { coins: 15000, hardwood: 80, rcrystal: 8 }, time: 5400, eff: 'Leuchtturm · Aufträge +25 % · seltene Fische ×1,5' },
+      { cost: { coins: 32000, metal: 30, parts: 20 }, time: 10800, eff: 'Großer Pier · +1 Boot' },
+    ],
+  },
+  werft: {
+    name: 'Bootswerft', icon: '⛵', max: 3, start: 0, unlock: 7, needs: { hafen: 3 },
+    role: 'Baut Boote für Schiffsaufträge. Mehr Boote = mehr Aufträge gleichzeitig, schnellere Fahrten.',
+    levels: [null,
+      { cost: { coins: 6000, planks: 100, hardwood: 40 }, time: 1800, eff: '+1 Boot' },
+      { cost: { coins: 15000, planks: 200, copper: 30 }, time: 5400, eff: '+1 Boot · Fahrten 20 % schneller' },
+      { cost: { coins: 30000, metal: 40, ancient: 30 }, time: 10800, eff: '+1 Boot · Fahrten 35 % schneller' },
+    ],
+  },
 };
-export const PROJECT_ORDER = ['bridge', 'tower', 'market', 'warehouse', 'harbor', 'research'];
+export const BUILD_ORDER = ['werkstatt', 'lager', 'markt', 'saege', 'hafen', 'werft'];
+// Schiffsaufträge: Rohstoffe verschiffen → nach der Fahrt mehr Münzen als beim Verkauf (+ manchmal Kristalle)
+export const SHIP_TIMES = [300, 900, 1800, 3600];
 
 // ------------------------------------------------------------------ Aufträge
 export const QUEST_POOL = {

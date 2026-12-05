@@ -1,11 +1,12 @@
 // Spielstand & Einstellungen (localStorage) – übersteht das Schließen der App.
 // v2: alles wird gespeichert (Level, Medaillen, Upgrades, Bosse, Gebäude, passives Einkommen, Fische, Aufträge, Sammelbuch, Währungen).
+import { migrateIsland } from './island.js';
 const KEY = 'one-more-run-save-v1'; // Schlüssel bleibt gleich → alte Spielstände werden übernommen
 const SKEY = 'one-more-run-settings-v1';
 
 export function newState() {
   return {
-    v: 2,
+    v: 3,
     coins: 0, crystals: 0, xp: 0,
     bag: {}, // Rucksack-Inhalt { wood: 12, stone: 3 … }
     store: {}, // Lager in der Basis
@@ -19,11 +20,15 @@ export function newState() {
     stored: 0, // jemals verkauftes/eingelagertes Holz (Holzstapel-Optik)
     stats: { runs: 0, trees: 0, earned: 0, fish: 0, foxes: 0 },
     // Gebäude
-    trade: { lvl: 0, bank: 0, t: 0 }, // Handelsposten: Stufe, gesammelte Münzen
-    saw: { lvl: 0, prog: 0, gprog: 0, t: 0 }, // Sägewerk
-    dock: { built: false, up: { rod: 1, chance: 1, speed: 1, bait: 1, rare: 1 } },
+    // Heimatinsel (Update 3.0): Gebäude-Stufen, laufender Bauauftrag, Produktion, Schiffe
+    b: { _v: 3, werkstatt: 1, lager: 1, markt: 0, saege: 0, hafen: 0, werft: 0 },
+    build: null, // { id, to, start, end } – echte Uhrzeiten, laufen auch bei geschlossener App
+    markt: { bank: 0 },
+    saw: { prog: 0, gprog: 0, wprog: 0 },
+    ships: { offers: [], boats: [], seq: 0 },
+    dock: { up: { rod: 1, chance: 1, speed: 1, bait: 1, rare: 1 } }, // Angel-Verbesserungen
+    sides: {}, // erledigte Nebenaufgaben { levelId: true }
     fish: {}, // Fisch-Inventar { trout: 3 }
-    projects: {}, // { bridge: true }
     quests: { day: '', week: '', daily: [], weekly: [] },
     book: { animals: {}, fish: {}, res: {}, artifacts: {}, claimed: {} },
     // Weihnachts-Event & Outfits
@@ -41,18 +46,21 @@ function deepMerge(def, s) {
   return out;
 }
 export function migrate(s) {
+  const hadB = !!(s.b && s.b._v === 3);
   const n = deepMerge(newState(), s);
+  if (!hadB) { n.b = null; n._notes = migrateIsland(n); } // Gebäude aus Update 2.0 übernehmen
   if (!s.v || s.v < 2) {
     if (s.wood > 0) n.bag.wood = (n.bag.wood || 0) + s.wood; // Holz aus dem alten Rucksack übernehmen
-    delete n.wood; n.v = 2;
+    delete n.wood;
   }
+  n.v = 3; delete n.trade; delete n.projects; delete n.dock.built;
   return n;
 }
 const DEF_SET = { sound: true, music: true, quality: 'high', sens: 1, ctrl: { joy: null, jump: null, size: 1 } }; // ctrl: Positionen als Anteil des Bildschirms (null = Standard)
 export const SaveSystem = {
   has() { try { return !!localStorage.getItem(KEY); } catch { return false; } },
   load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && (s.v === 1 || s.v === 2)) return migrate(s); } catch { /* leer */ }
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v >= 1 && s.v <= 3) return migrate(s); } catch { /* leer */ }
     return null;
   },
   save(state) { try { state.lastSeen = Date.now(); localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; } },
