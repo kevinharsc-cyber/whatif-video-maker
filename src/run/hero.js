@@ -27,6 +27,13 @@ export class Hero {
     const show = n <= 0 ? 0 : Math.max(1, Math.round((n / cap) * 12));
     this.m.stackLogs.forEach((l, i) => { const was = l.visible; l.visible = i < show; if (l.visible && !was) l.userData.pop = 0.25; });
   }
+  // Outfit wechseln: explorer | elf | santa
+  setSkin(id) {
+    const m = this.m, C = { explorer: ['#2fa39a', '#c9a36a', '#6b3e1f'], elf: ['#2e9a4a', '#d42a2a', '#6b3e1f'], santa: ['#d42a2a', '#d42a2a', '#222222'] }[id] || null;
+    if (!C) return this.setSkin('explorer');
+    m.mats.shirt.color.set(C[0]); m.mats.pants.color.set(C[1]); m.mats.band.color.set(C[2]);
+    m.hat.visible = id === 'explorer'; m.santaHat.visible = m.beard.visible = id === 'santa'; m.elfHat.visible = id === 'elf'; this.skin = id;
+  }
   showRing(on) { this.m.ring.visible = on; }
   packWorld(out = new THREE.Vector3()) { return this.m.stack.getWorldPosition(out).add(new THREE.Vector3(0, 0.15, 0)); }
   handWorld(out = new THREE.Vector3()) { return this.m.axe.localToWorld(out.set(0, 0.44, 0.1)); }

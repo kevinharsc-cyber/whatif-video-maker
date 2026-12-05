@@ -21,7 +21,9 @@ src/run/
   meta.js       Aufträge (täglich/wöchentlich), passives Einkommen, Sägewerk, Offline-Fortschritt, Sammelbuch, Angel-Werte
   hero.js       der Entdecker: Laufen, Sprinten, Drehen (Kurvenneigung), Abbremsen, Greifen, Fällen, Springen, Treffer, Hinfallen
   models.js     3D-Grundmodelle (Bäume, Felsen, Münze mit „M“, facettierte Kristalle, Held, Stand, Werkbank …)
-  input.js      virtueller Joystick (unten links), Sprung, Antippen; am PC WASD/Pfeile + Leertaste
+  input.js      virtueller Joystick (Position frei wählbar), Sprung, Antippen; am PC WASD/Pfeile + Leertaste
+  ctrledit.js   Einstellungen → Steuerung anpassen: Joystick + Sprung-Knopf verschieben, Seiten tauschen, Größe
+  xmas.js       Weihnachts-Event: Adventskalender (24 Türchen/Aufgaben), Outfits, Weihnachtsbaum, Schnee
   ui.js         HUD, Run-HUD (Zeit/Medaille, Herzen, Aufgaben, Boss-Balken), Level-Auswahl, Ergebnis, Gebäude-Menüs
   save.js       Spielstand (Version 2, alte Stände werden übernommen) + Einstellungen
   fx.js / audio.js / music.js   Effekte, Soundeffekte, Musik
@@ -43,6 +45,7 @@ Mit `?test` am Ende der Adresse ist das Spiel für automatische Tests als `windo
 - **Joystick ganz ausgelenkt halten** → nach 0,8 s Sprint (+20 %).
 - **⤴️-Knopf rechts unten** (PC: Leertaste) → springen. Damit kommt man über Lücken, umgestürzte Stämme und die Druckwelle des Keilerkönigs.
 - **Gebäude antippen** → Menü öffnet sich. Seitenknöpfe 📜 📖 🏗️ 📦 öffnen Aufträge, Sammelbuch, Bauprojekte, Lager.
+- **Steuerung anpassen** (Einstellungen → 🎮): Joystick und Sprung-Knopf mit dem Finger an jede Stelle ziehen, „Seiten tauschen“ (z. B. Joystick rechts, Sprung links), Größe Klein/Normal/Groß/Sehr groß, „Standard“ setzt alles zurück. Der Joystick reagiert auf der Bildschirmseite, auf der er liegt.
 - Kamera: erhöht hinter dem Helden, folgt weich und dreht leicht mit, wenn er nach vorn läuft.
 - Animationen: Laufen, Sprinten, Drehen mit Kurvenneigung, Abbremsen, Greifen (Einsammeln), Axt-Schwung, Springen + Landen, Treffer-Stolpern, Hinfallen, Jubeln.
 
@@ -90,6 +93,14 @@ Mit `?test` am Ende der Adresse ist das Spiel für automatische Tests als `windo
 - **Bauprojekte:** Brücke (+5 % Münzwert, Nachbarinsel), Aussichtsturm (+15 % XP), Marktplatz (+10 % Preise), Lagerhaus (Sägewerk +50 %), Hafen (seltene Fische ×2, +25 % Fischpreis), Forschungshütte (+1 Kristall pro Level, +0,5 m Magnet).
 - **Erfahrung (⭐):** fürs Schaffen von Leveln, Medaillen und Bosse.
 
+## Weihnachts-Event (1. Dezember – 6. Januar)
+
+- In der Basis steht ein **Weihnachtsbaum** mit Lichtern, Stern und Geschenken, und es schneit. Antippen (oder 🎄 an der Seite) öffnet den **Adventskalender**.
+- **24 Türchen**, jedes mit einer eigenen Aufgabe (Bäume fällen, Münzen sammeln, Level schaffen, Fische fangen, Goldmedaillen …). Türchen N lässt sich ab dem N. Dezember öffnen. Die Aufgabe zählt ab dem Öffnen. Verpasste Türchen kann man bis zum 6. Januar nachholen.
+- Belohnungen: Münzen, Kristalle und **2 Outfits**: 🧝 **Wichtel** (Tür 12) und 🎅 **Weihnachtsmann** (Tür 24).
+- Outfits bleiben für immer. Wechseln im Kalender (Kleiderschrank) oder in den Einstellungen → Outfit.
+- Ein roter Punkt zeigt, wenn ein Türchen bereit ist oder eine Belohnung wartet. Nächstes Jahr gibt es einen neuen Kalender.
+
 ## Währung
 
 - Münze mit großem goldenem **„M“**, glänzend, mit Aufblitzen beim Einsammeln.
@@ -97,7 +108,7 @@ Mit `?test` am Ende der Adresse ist das Spiel für automatische Tests als `windo
 
 ## Speichern
 
-Alles wird im Gerät gespeichert (localStorage): Level, Medaillen, Bestzeiten, Upgrades, Bosse, Gebäude, passives Einkommen, Fische, Aufträge, Sammelbuch, Münzen, Kristalle, Erfahrung. Automatisch alle 10 s in der Basis, nach jedem Run, bei jedem Kauf und beim Verlassen der App. Alte Spielstände (Phase 1) werden übernommen.
+Alles wird im Gerät gespeichert (localStorage): Level, Adventskalender, Outfits, Steuerungs-Layout, Medaillen, Bestzeiten, Upgrades, Bosse, Gebäude, passives Einkommen, Fische, Aufträge, Sammelbuch, Münzen, Kristalle, Erfahrung. Automatisch alle 10 s in der Basis, nach jedem Run, bei jedem Kauf und beim Verlassen der App. Alte Spielstände (Phase 1) werden übernommen.
 
 ## Bewusste Abweichungen vom Design-Dokument
 
