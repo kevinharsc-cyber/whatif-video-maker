@@ -266,6 +266,75 @@
       #fishZone { position: absolute; top: 0; bottom: 0; background: rgba(125, 220, 74, 0.75); }
       #fishPtr { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 8px #fff; }
       #fishMsg { min-height: 40px; }
+
+      /* ---------- Heimatinsel: Ziel-Anzeige, Gebäude-Fenster ---------- */
+      #goalRow { position: absolute; top: calc(env(safe-area-inset-top) + 56px); left: 10px; right: 10px; display: flex; gap: 6px; pointer-events: none; }
+      #goalRow .pill { pointer-events: auto; height: 32px; font-size: 14px; padding: 0 10px; gap: 6px; color: #fff; position: relative; overflow: hidden; }
+      #goalChip { max-width: calc(100% - 96px); min-width: 0; }
+      #goalChip #goalTxt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+      #goalChip #goalLeft { font-weight: normal; color: var(--gold); flex: none; }
+      #goalChip #goalLeft:empty { display: none; }
+      #goalChip #goalFill { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--leaf); transition: width 0.5s linear; }
+      #goalChip.can { border-color: var(--gold); animation: glow 1.6s ease-in-out infinite alternate; }
+      #goalChip.ship { border-color: #6ad0ff; }
+      @keyframes glow { to { box-shadow: 0 0 12px rgba(255, 201, 58, 0.6); } }
+      #storeChip { margin-left: auto; flex: none; }
+      #storeChip.full { border-color: #ff7a5a; color: #ffc0a8; }
+      #hint { top: calc(env(safe-area-inset-top) + 98px); max-width: calc(100vw - 140px); }
+      #lvlChip { white-space: nowrap; }
+      #sideBtns { top: calc(env(safe-area-inset-top) + 100px); }
+      #bSheet { max-height: 60vh; }
+      #bTitle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+      #bTitle small { margin-left: 0; }
+      .pips { display: inline-flex; gap: 3px; align-self: center; margin-left: 2px; }
+      .pips i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+      .pips i.on { background: var(--gold); }
+      .pips i.bu { background: var(--leaf); animation: popm 0.8s infinite alternate; }
+      .tabs.seg { flex-wrap: nowrap; background: rgba(0, 0, 0, 0.2); padding: 3px; border-radius: 14px; gap: 3px; }
+      .tabs.seg button { height: 34px; font-size: 14px; background: transparent; }
+      .tabs.seg button.on { background: var(--leaf2); }
+      .eff { display: flex; flex-direction: column; gap: 4px; }
+      .eff > div { background: rgba(255, 255, 255, 0.07); border-radius: 12px; padding: 6px 10px; font-family: system-ui, sans-serif; font-size: 13px; line-height: 1.3; }
+      .eff small { display: block; font-family: 'Lilita One', sans-serif; font-size: 11px; opacity: 0.7; letter-spacing: 1px; }
+      .eff .nx { border: 2px solid rgba(255, 201, 58, 0.55); }
+      .eff .nx small { color: var(--gold); opacity: 1; }
+      .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+      .chip { background: rgba(255, 255, 255, 0.1); border-radius: 10px; padding: 3px 8px; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; }
+      .chip.have { color: #c8ffb0; } .chip.miss { color: #ffb08a; background: rgba(255, 120, 80, 0.14); }
+      .meta { font-family: system-ui, sans-serif; font-size: 13px; opacity: 0.9; } .meta b { color: var(--gold); font-weight: 600; }
+      .lockbox { background: rgba(0, 0, 0, 0.22); border-radius: 12px; padding: 9px 12px; font-family: system-ui, sans-serif; font-size: 13px; }
+      .lockbox b { color: var(--gold); }
+      .bprog { display: flex; flex-direction: column; gap: 6px; }
+      .bprog .qbar { height: 24px; border-radius: 12px; } .bprog .qbar span { line-height: 24px; font-size: 14px; } .bprog .qbar b { font-weight: normal; color: #fff3a0; }
+      .qbar.big { height: 22px; border-radius: 11px; } .qbar.big span { line-height: 22px; font-size: 13px; }
+      .qbar i.full { background: linear-gradient(90deg, #ff7a5a, #ffb080); }
+      .note.warn, .warn { color: #ffb08a; } .note.done { color: #c8ffb0; text-align: center; font-size: 15px; }
+      details.path { font-family: system-ui, sans-serif; font-size: 12px; opacity: 0.85; }
+      details.path summary { cursor: pointer; padding: 4px 0; }
+      details.path div { padding: 3px 0; display: flex; gap: 6px; } details.path div b { width: 18px; text-align: center; border-radius: 6px; background: rgba(255, 255, 255, 0.12); font-weight: normal; flex: none; }
+      details.path div.ok b { background: var(--leaf2); }
+      .row .lvt { font-size: 12px; color: #c8ffb0; }
+      .row.can { border: 2px solid rgba(255, 201, 58, 0.45); }
+      .row.deal { border: 2px solid rgba(255, 201, 58, 0.6); }
+      .row .tag { font-size: 11px; background: var(--gold2); border-radius: 8px; padding: 1px 6px; color: #fff; }
+      .row > b.cd { color: var(--gold); font-weight: normal; font-size: 15px; }
+      .row.tap { cursor: pointer; } .row.tap:active { background: rgba(255, 255, 255, 0.14); } .row.lock { opacity: 0.55; }
+      .row .st { flex: none; font-size: 18px; min-width: 24px; text-align: right; opacity: 0.8; }
+      .row .st.can { opacity: 1; animation: popm 0.9s infinite alternate; } .row .st.ok { font-size: 13px; color: var(--leaf); }
+      .row .st.bu { font-size: 14px; color: var(--gold); opacity: 1; } .row .st b { font-weight: normal; }
+      .inv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; text-align: center; }
+      .inv > div { background: rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 5px 2px; font-size: 15px; display: flex; flex-direction: column; }
+      .inv b { font-weight: normal; font-size: 20px; } .inv small { font-family: system-ui, sans-serif; font-size: 10px; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .bank { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .bank small { display: block; font-size: 11px; opacity: 0.7; letter-spacing: 1px; } .bank b { font-weight: normal; font-size: 28px; color: var(--gold); }
+      #banner { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.6); opacity: 0; pointer-events: none; z-index: 45; background: linear-gradient(#ffe27a, var(--gold2)); color: #4a2a06; border-radius: 20px; padding: 12px 22px; text-align: center; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); border: 3px solid #fff3c0; width: max-content; max-width: 86vw; transition: transform 0.35s cubic-bezier(.3, 1.6, .6, 1), opacity 0.25s; }
+      #banner.show { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+      #banner b { display: block; font-weight: normal; font-size: 26px; } #banner small { display: block; font-family: system-ui, sans-serif; font-size: 13px; margin-top: 2px; }
+      #banner.world { background: linear-gradient(#b8f4ff, #3fa8e0); color: #06304a; border-color: #e0fbff; }
+      body.run #goalRow { display: none; }
+      .task.side { border-style: dashed; padding: 4px 7px; opacity: 0.85; } .task.side.ok { border-style: solid; border-color: var(--gold); color: #fff3a0; opacity: 1; }
+      .rt.side { font-size: 14px; } .rt.side b { color: var(--gold); font-weight: normal; } .rt.side small { opacity: 0.7; font-family: system-ui, sans-serif; }
+      #liTasks .sub.side { color: #fff3a0; opacity: 0.95; }
       @media (max-width: 400px) { #xpChip .xb { display: none; } .top { gap: 5px; } .pill { padding: 0 9px 0 4px; font-size: 16px; } #lvlChip { font-size: 13px; padding: 0 8px; } .rb { width: 40px; height: 40px; } }
       @media (max-width: 340px) { #xpChip { display: none; } }
     </style>
@@ -296,7 +365,10 @@
         <div class="pill" id="lvlChip">⛺ Lager</div>
       </div>
       <div id="hint" class="hidden"></div>
-      <div id="baseHud"><div id="sideBtns"><button id="sbXmas" class="rb glass hidden">🎄</button><button id="sbQuests" class="rb glass">📜</button><button id="sbBook" class="rb glass">📖</button><button id="sbBuild" class="rb glass">🏗️</button><button id="sbStore" class="rb glass">📦</button></div></div>
+      <div id="baseHud">
+        <div id="goalRow"><button class="pill" id="goalChip"><span id="goalIc">🌲</span><span id="goalTxt"></span><b id="goalLeft"></b><i id="goalFill"></i></button><button class="pill" id="storeChip">📦 <span id="storeTxt">0/150</span></button></div>
+        <div id="sideBtns"><button id="sbXmas" class="rb glass hidden">🎄</button><button id="sbIsland" class="rb glass">🏝️</button><button id="sbQuests" class="rb glass">📜</button><button id="sbBook" class="rb glass">📖</button></div>
+      </div>
       <div id="runHud" class="hidden">
         <div class="rrow"><div id="timeBar"><div id="timeFill"></div><span id="timeTxt">☀️ 1:00</span></div><div id="hearts">❤️❤️❤️</div></div>
         <div id="prog"><div id="progFill"></div><div id="progRun"></div><div class="flag">🏁</div></div>
@@ -311,13 +383,9 @@
     </div>
     <button id="btnJump" class="hidden">⤴️</button>
     <div id="toasts"></div>
+    <div id="banner"></div>
     <div id="floats"></div>
 
-    <!-- Upgrades -->
-    <div id="upSheet" class="sheet hidden">
-      <div class="hd"><h2>🔨 Werkstatt</h2><div class="pill"><span class="ci"></span><span id="upCoins"></span></div><button class="x" id="upX">✕</button></div>
-      <div class="grid" id="upGrid"></div>
-    </div>
     <!-- Level-Auswahl -->
     <div id="lvSheet" class="sheet hidden">
       <div class="hd"><h2>🌲 Level wählen</h2><button class="x" id="lvX">✕</button></div>

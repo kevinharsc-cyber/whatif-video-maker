@@ -19,7 +19,7 @@ class Boss {
     if (!this.vuln || this.dead) return false;
     this.hp--; this.vuln = false; this.flashT = 0.5; SFX.bossHit(); this.L.game.shake(0.4); this.L.game.vibrate(80);
     this.L.game.fx.sparkle(this.hitPos().clone(), 24, '#ffe27a', 4); this.L.game.ui.bossBar(this);
-    if (this.hp <= 0) { this.dead = true; this.clearMarkers(); this.set('defeat'); SFX.level(); } else this.onHit();
+    if (this.hp <= 0) { this.dead = true; this.clearMarkers(); this.set('defeat'); SFX.bossWin(); } else this.onHit();
     return true;
   }
   flash(root, dt) { if (this.flashT > 0) { this.flashT -= dt; root.visible = Math.floor(this.flashT * 20) % 2 === 0; } else root.visible = true; }
@@ -27,31 +27,79 @@ class Boss {
 }
 
 // ================================================================ 1) Eichhörnchen-König
+// Er sitzt auf dem Baumstumpf vor dem Ausgang und versperrt ihn. Angriffe: Eichel-Salven (rote Kreise) und rollende Riesenzapfen (rote Bahn).
+// Treffen kann man ihn nur am Boden: goldene Eichel aufheben → zur Blaskanone tragen → Schuss holt ihn vom Stumpf → Axt! (3 Treffer)
+const CANNON = { x: -7.2, z: 1.6 }, GROUND = V(0, 0, 4.9);
 export class Squirrel extends Boss {
   constructor(L) {
     super(L, 'Eichhörnchen-König');
-    this.home = V(0, 3.2, 7.5);
+    this.home = V(0, 3.2, 7.5); this.exitGate = true; this.exitOpen = false;
     const stump = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 3.2, 16), M.mat('#7a4f2c', { roughness: 0.9 })); stump.position.set(0, 1.6, 7.5); stump.castShadow = true; stump.receiveShadow = true; this.g.add(stump);
     const top = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.52, 0.1, 16), M.mat('#e8c088')); top.position.set(0, 3.22, 7.5); this.g.add(top);
     for (let i = 0; i < 5; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.25 + i * 0.25, 0.02, 4, 24), M.mat('#c49a62')); r.rotation.x = Math.PI / 2; r.position.set(0, 3.28, 7.5); this.g.add(r); }
     L.addCollider(0, 7.5, 1.8);
-    this.pile = V(2.6, 0, 5.6);
-    for (let i = 0; i < 10; i++) { const a = this.acorn(); a.position.set(this.pile.x + (Math.random() - 0.5) * 0.9, 0.12 + (i > 6 ? 0.15 : 0), this.pile.z + (Math.random() - 0.5) * 0.9); this.g.add(a); }
+    for (let i = 0; i < 10; i++) { const a = this.acorn(); a.position.set(2.6 + (Math.random() - 0.5) * 0.9, 0.12 + (i > 6 ? 0.15 : 0), 5.6 + (Math.random() - 0.5) * 0.9); this.g.add(a); }
+    // Ausgangstor hinter dem Stumpf
+    const wood = M.mat('#7a4f2c'), dark = M.mat('#5a3a1e');
+    const gate = new THREE.Group(); gate.position.set(0, 0, 12.4); this.g.add(gate);
+    for (const sx of [-1.7, 1.7]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.4, 8), dark); p.position.set(sx, 1.7, 0); p.castShadow = true; gate.add(p); }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.4, 0.4), dark); beam.position.y = 3.3; beam.castShadow = true; gate.add(beam);
+    const lbl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: M.labelTexture([['AUSGANG', 100, '#ffe08a']], { w: 512, h: 128, bg: '#4a2d16' }), transparent: true, side: THREE.DoubleSide })); lbl.position.set(0, 3.3, -0.22); lbl.rotation.y = Math.PI; gate.add(lbl);
+    this.doors = [-1, 1].map((sd) => { const piv = new THREE.Group(); piv.position.set(sd * 1.55, 0, 0); gate.add(piv); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.6, 0.12), wood); b.position.set(-sd * (0.2 + i * 0.38), 1.35, 0); b.castShadow = true; piv.add(b); } const x = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 0.14), dark); x.position.set(-sd * 0.75, 1.4, -0.08); x.rotation.z = sd * 0.9; piv.add(x); piv.userData.sd = sd; return piv; });
+    // Blaskanone
+    const cn = new THREE.Group(); cn.position.set(CANNON.x, 0, CANNON.z); cn.rotation.y = Math.atan2(0 - CANNON.x, 7.5 - CANNON.z); this.g.add(cn); this.cannon = cn;
+    const cart = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.4, 1.4), wood); cart.position.y = 0.45; cart.castShadow = true; cn.add(cart);
+    for (const sx of [-0.62, 0.62]) for (const sz of [-0.45, 0.45]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 12), dark); w.rotation.z = Math.PI / 2; w.position.set(sx, 0.32, sz); w.castShadow = true; cn.add(w); }
+    const barrel = new THREE.Group(); barrel.position.set(0, 0.85, 0); barrel.rotation.x = -0.55; cn.add(barrel); this.barrel = barrel;
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 1.8, 14), M.mat('#c9a35a', { metalness: 0.6, roughness: 0.35 })); tube.rotation.x = Math.PI / 2; tube.position.z = 0.5; tube.castShadow = true; barrel.add(tube);
+    const bell = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.08, 6, 16), M.mat('#8a6a2a', { metalness: 0.6 })); bell.position.z = 1.38; barrel.add(bell);
+    const bellows = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), M.mat('#a83a2a', { roughness: 0.8 })); bellows.scale.set(1, 0.8, 1); bellows.position.z = -0.55; barrel.add(bellows); this.bellows = bellows;
+    this.cRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.8, 32), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0, toneMapped: false, depthWrite: false })); this.cRing.rotation.x = -Math.PI / 2; this.cRing.position.set(CANNON.x, 0.05, CANNON.z); this.g.add(this.cRing);
+    L.addCollider(CANNON.x, CANNON.z, 0.9);
+    // Riesenzapfen + Warnbahn
+    this.cone = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.9, 10), M.mat('#7a4a22', { roughness: 0.9, flatShading: true })); this.cone.rotation.z = Math.PI / 2; this.cone.visible = false; this.cone.castShadow = true; this.g.add(this.cone);
+    this.coneWarn = warnStrip(26, 2.0); this.coneWarn.visible = false; this.g.add(this.coneWarn);
+    // das Eichhörnchen
     const m = makeAnimalModel('squirrel'); this.m = m; this.root = m.root; this.root.scale.setScalar(1.9);
     m.tail.scale.set(1.6, 2.2, 1.1); m.tail.rotation.x = -1.1; m.tail.position.y += 0.15;
     const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.14, 6, 1, true), M.mat('#ffcf3a', { metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide })); crown.position.set(0, 0.22, 0); m.head.add(crown);
     this.root.position.copy(this.home); this.root.rotation.y = Math.PI; this.g.add(this.root); this.stars = stars(); this.stars.position.y = 1.3; this.root.add(this.stars);
-    this.flying = []; this.volley = 0; this.round = 0;
+    this.flying = []; this.volley = 0; this.round = 0; this.goldT = 3; this.shot = null; this.cHint = 0;
   }
   acorn() { const g = new THREE.Group(); const n = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), M.mat('#a8642a')); n.scale.set(1, 1.2, 1); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.mat('#6b4426')); cap.position.y = 0.06; g.add(n, cap); g.children.forEach((c) => (c.castShadow = true)); return g; }
+  goldAcorn() {
+    const g = new THREE.Group(), a = this.acorn(); a.scale.setScalar(2.1); a.position.y = 0.45; a.children[0].material = M.mat('#ffcf3a', { metalness: 0.7, roughness: 0.25, emissive: '#7a5000', emissiveIntensity: 0.5 }); g.add(a);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 6, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending })); b.position.y = 3; g.add(b); g.userData.beacon = b; return g;
+  }
   hitPos() { return this.root.position.clone().add(V(0, 0.8, 0)); }
   canHit(hero) { return this.vuln && Math.hypot(hero.pos.x - this.root.position.x, hero.pos.z - this.root.position.z) < 2.0; }
   onHit() { this.set('hurt'); this.round++; }
+  onStump() { return ['intro', 'aim', 'throw', 'cone'].includes(this.state); }
   update(dt, t, hero) {
-    this.t += dt; const L = this.L, r = this.root, P = this.m.pivot;
+    this.t += dt; const L = this.L, r = this.root, P = this.m.pivot, G = L.game;
     const face = (x, z, k = 6) => { const want = Math.atan2(x - r.position.x, z - r.position.z); r.rotation.y += wrap(want - r.rotation.y) * Math.min(1, dt * k); };
-    P.rotation.x = this.state === 'reload' || this.state === 'defeat' || this.state === 'descend' || this.state === 'climb' ? 0 : -0.9; // sitzt aufrecht
+    P.rotation.x = ['down', 'fall', 'climb', 'hurt', 'defeat'].includes(this.state) ? 0 : -0.9; // sitzt aufrecht
     this.m.tail.rotation.y = Math.sin(t * 3) * 0.2;
+    // ---- goldene Eichel taucht auf
+    const goldLive = L.items.some((i) => i.kind === 'gold' && i.live) || L.carrying?.kind === 'gold' || this.shot;
+    if (!this.dead && !goldLive && this.onStump()) { this.goldT -= dt; if (this.goldT <= 0) { this.goldT = 5; const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, rr = 5 + Math.random() * 4; L.addItem('gold', Math.cos(a) * rr * 1.2, Math.max(-10, Math.sin(a) * rr), { mesh: this.goldAcorn() }); SFX.pop(6); if (!this.goldHint) { this.goldHint = 1; G.ui.toast('🌰 Eine goldene Eichel! Bring sie zur Blaskanone!', true); } } }
+    // ---- Blaskanone
+    const carryGold = L.carrying?.kind === 'gold', nearC = Math.hypot(hero.pos.x - CANNON.x, hero.pos.z - CANNON.z) < 2.0;
+    this.cRing.material.opacity = carryGold ? 0.5 + 0.35 * Math.sin(t * 8) : 0;
+    if (carryGold && nearC) {
+      if (this.onStump()) {
+        L.useCarry(); this.bellows.scale.set(1.3, 0.5, 1.3);
+        const from = this.barrel.localToWorld(V(0, 0, 1.4)); const sh = this.acorn(); sh.scale.setScalar(2); sh.position.copy(from); this.g.add(sh);
+        this.shot = { m: sh, from, t: 0 }; SFX.whoosh(); SFX.thud(); G.shake(0.25); G.fx.dustPuff(from.clone(), 10, 1.5, '#fff0c0'); this.barrel.position.z = -0.3;
+      } else if (performance.now() - this.cHint > 2500) { this.cHint = performance.now(); G.ui.toast('Warte, bis er wieder oben sitzt!'); }
+    }
+    this.bellows.scale.lerp(V(1, 0.8, 1), Math.min(1, dt * 4)); this.barrel.position.z += (0 - this.barrel.position.z) * Math.min(1, dt * 5);
+    if (this.shot) {
+      const S = this.shot; S.t += dt; const k = Math.min(1, S.t / 0.6), to = this.root.position.clone().add(V(0, 0.8, 0));
+      S.m.position.lerpVectors(S.from, to, k); S.m.position.y += Math.sin(k * Math.PI) * 2; S.m.rotation.x += dt * 14;
+      if (k >= 1) { this.g.remove(S.m); this.shot = null; SFX.bossHit(); G.fx.sparkle(to, 24, '#ffe27a', 4); G.shake(0.4); if (this.onStump()) { this.clearMarkers(); this.coneWarn.visible = false; this.set('fall'); } }
+    }
+    // ---- Angriffe
     if (this.state === 'intro') { face(hero.pos.x, hero.pos.z); if (this.t > 1.2) this.set('aim'); }
     else if (this.state === 'aim') {
       face(hero.pos.x, hero.pos.z);
@@ -65,23 +113,39 @@ export class Squirrel extends Boss {
       }
       this.m.legs[0].rotation.x = -2.2; // Arm mit Eichel hoch
       for (const mk of this.markers) { mk.scale.setScalar(0.6 + 0.4 * Math.min(1, this.t / 0.8)); mk.userData.disc.material.opacity = 0.25 + 0.2 * Math.sin(this.t * 20); }
-      if (this.t > 0.85 - this.round * 0.1) { // werfen
+      if (this.t > 0.95 - this.round * 0.1) {
         for (const mk of this.markers) { const a = this.acorn(); a.position.copy(r.position).add(V(0, 1.4, 0)); this.g.add(a); this.flying.push({ a, from: a.position.clone(), to: mk.position.clone(), mk, t: 0, dur: 1.0 + Math.random() * 0.25 }); }
         this.markers.length = 0; SFX.throw(); this.volley++; this.set('throw');
       }
-    } else if (this.state === 'throw') { this.m.legs[0].rotation.x = 0.8; if (this.t > 0.7) { if (this.volley >= 3) { this.volley = 0; this.set('descend'); } else this.set('aim'); } }
-    else if (this.state === 'descend') { const k = Math.min(1, this.t / 0.7); r.position.lerpVectors(this.home, this.pile.clone().add(V(-0.9, 0, 0)), k); r.position.y += Math.sin(k * Math.PI) * 1.5; if (k >= 1) { this.set('reload'); this.vuln = true; L.game.ui.toast('Er lädt nach – JETZT zuschlagen! 🪓', true); } }
-    else if (this.state === 'reload') { face(this.pile.x, this.pile.z, 4); this.m.head.rotation.x = 0.5 + Math.sin(t * 10) * 0.2; glowSwap(this.root, true, t); if (this.t > 3.4 - this.round * 0.4) { this.vuln = false; glowSwap(this.root, false); this.set('climb'); } }
+    } else if (this.state === 'throw') { this.m.legs[0].rotation.x = 0.8; if (this.t > 0.8) { if (this.volley >= 2) { this.volley = 0; this.set('cone'); this.coneZ = Math.max(-10, Math.min(3.5, hero.pos.z)); this.coneDir = Math.random() < 0.5 ? 1 : -1; } else this.set('aim'); } }
+    else if (this.state === 'cone') { // Riesenzapfen: rote Bahn blinkt, dann rollt er quer durch die Arena (ausweichen oder drüberspringen)
+      face(this.coneDir * -10, this.coneZ);
+      if (this.t < 1.2) { this.coneWarn.visible = true; this.coneWarn.position.set(-this.coneDir * 13, 0.05, this.coneZ); this.coneWarn.rotation.y = this.coneDir * Math.PI / 2; this.coneWarn.material.opacity = Math.sin(this.t * 16) > 0 ? 0.45 : 0.2; if (!this.coneSnd) { this.coneSnd = 1; SFX.rumble(); } }
+      else {
+        this.coneWarn.visible = false; const sp = 12 + this.round * 2.5, x = -this.coneDir * 13 + this.coneDir * (this.t - 1.2) * sp;
+        this.cone.visible = true; this.cone.position.set(x, 0.75, this.coneZ); this.cone.rotation.x += dt * sp * 1.2 * this.coneDir;
+        if (Math.random() < dt * 14) G.fx.dustPuff(this.cone.position.clone().setY(0.1), 1, 1, '#c8a878');
+        if (Math.abs(hero.pos.z - this.coneZ) < 0.95 && Math.abs(hero.pos.x - x) < 1.0 && hero.pos.y < 0.7) L.damage({ pos: this.cone.position, dir: V(this.coneDir, 0, 0) }, 1.8);
+        if (Math.abs(x) > 13.5) { this.cone.visible = false; this.coneSnd = 0; this.set('aim'); }
+      }
+    } else if (this.state === 'fall') { // von der Kanone getroffen: fällt vom Stumpf
+      const k = Math.min(1, this.t / 0.6); r.position.lerpVectors(this.home, GROUND, k); r.position.y = this.home.y * (1 - k) + Math.sin(k * Math.PI) * 1.2; r.rotation.z = k * 0.6; this.cone.visible = false;
+      if (k >= 1) { SFX.thud(); G.fx.dustPuff(GROUND.clone(), 14, 2); r.rotation.z = 0; this.set('down'); this.vuln = true; this.stars.visible = true; G.ui.toast('Er liegt am Boden – JETZT zuschlagen! 🪓', true); }
+    } else if (this.state === 'down') { face(hero.pos.x, hero.pos.z, 2); glowSwap(this.root, true, t); this.stars.material.rotation += dt * 5; if (this.t > 4.2 - this.round * 0.5) { this.vuln = false; glowSwap(this.root, false); this.stars.visible = false; this.set('climb'); } }
     else if (this.state === 'hurt') { glowSwap(this.root, false); this.stars.visible = true; this.stars.material.rotation += dt * 5; if (this.t > 0.8) { this.stars.visible = false; this.set('climb'); } }
-    else if (this.state === 'climb') { this.m.head.rotation.x = 0; const k = Math.min(1, this.t / 0.7), from = this.pile.clone().add(V(-0.9, 0, 0)); r.position.lerpVectors(from, this.home, k); r.position.y += Math.sin(k * Math.PI) * 1.5; if (k >= 1) this.set('aim'); }
-    else if (this.state === 'defeat') { glowSwap(this.root, false); r.rotation.z = Math.min(1.5, this.t * 3); this.stars.visible = true; this.stars.material.rotation += dt * 5; }
+    else if (this.state === 'climb') { this.m.head.rotation.x = 0; const k = Math.min(1, this.t / 0.8); r.position.lerpVectors(GROUND, this.home, k); r.position.y += Math.sin(k * Math.PI) * 1.5; if (k >= 1) { this.volley = 0; this.set('aim'); } }
+    else if (this.state === 'defeat') {
+      glowSwap(this.root, false); r.rotation.z = Math.min(1.5, this.t * 3); this.stars.visible = true; this.stars.material.rotation += dt * 5; this.coneWarn.visible = false; this.cone.visible = false;
+      if (this.t > 0.8 && !this.exitOpen) { this.exitOpen = true; SFX.unlock(); G.ui.toast('🚪 Das Tor ist offen – lauf zum AUSGANG!', true); }
+      if (this.exitOpen) for (const d of this.doors) d.rotation.y += (d.userData.sd * 1.7 - d.rotation.y) * Math.min(1, dt * 3);
+    }
     // fliegende Eicheln
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i]; f.t += dt; const k = Math.min(1, f.t / f.dur);
       f.a.position.lerpVectors(f.from, f.to, k); f.a.position.y = f.from.y * (1 - k) + Math.sin(k * Math.PI) * 4 + 0.15; f.a.rotation.x += dt * 10;
       f.mk.userData.disc.material.opacity = 0.3 + 0.3 * k;
       if (k >= 1) {
-        SFX.splat(); L.game.fx.chipBurst(f.to.clone().setY(0.2), 8); L.game.fx.dustPuff(f.to.clone(), 4, 1, '#c8a878');
+        SFX.splat(); G.fx.chipBurst(f.to.clone().setY(0.2), 8); G.fx.dustPuff(f.to.clone(), 4, 1, '#c8a878');
         if (!this.dead && Math.hypot(hero.pos.x - f.to.x, hero.pos.z - f.to.z) < f.mk.r + hero.radius * 0.6 && hero.pos.y < 0.8) L.damage({ pos: f.to, dir: null }, 1.2);
         this.g.remove(f.a); this.g.remove(f.mk); this.flying.splice(i, 1);
       }

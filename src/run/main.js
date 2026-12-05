@@ -11,10 +11,11 @@ import { UI, $ } from './ui.js';
 import { SaveSystem, newState } from './save.js';
 import { SFX, setSound, unlockAudio } from './audio.js';
 import { Music } from './music.js';
-import { UPGRADES, LEVELS, WOOD_PRICE, COIN_VALUE, BASE_SPEED, RES, ANIMALS, FISH, ARTIFACTS, MEDALS, TROPHIES, TRADE, SAWMILL, DOCK, FISH_UP, PROJECTS, medalFor, xpLevel, sectionOf, fmt } from './data.js';
+import { UPGRADES, LEVELS, WOOD_PRICE, COIN_VALUE, BASE_SPEED, RES, ANIMALS, FISH, ARTIFACTS, MEDALS, TROPHIES, FISH_UP, BUILDINGS, BUILD_ORDER, fmtDur, fmtLeft, medalFor, xpLevel, sectionOf, fmt } from './data.js';
 import { ensureXmas, xmasActive, trackXmas, xmasAlerts, openDoor, DOORS, SKINS, SKIN_ORDER, rewardText, Snow } from './xmas.js';
 import { CtrlEditor } from './ctrledit.js';
-import { ensureQuests, trackQuest, claimable, questDef, tickEconomy, offlineProgress, priceMult, xpMult, bookProgress, fishParams, rollFish, fishPrice } from './meta.js';
+import { ensureQuests, trackQuest, claimable, questDef, priceMult, xpMult, bookProgress, fishParams, rollFish, fishPrice } from './meta.js';
+import { B, lvl, canBuild, nextLevel, startBuild, finishBuild, buildLeft, buildProg, rushCost, tickEconomy, offlineProgress, putStore, sellPrice, upCap, ensureOffers, shipSend, shipClaim, shipReady, affordable, nextGoal, storeN, storeCap } from './island.js';
 
 const wrap = (d) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 const TUT = [
@@ -33,8 +34,8 @@ const LOOKS = {
 // ---------------------------------------------------------------- Angel-Minispiel: warten → Biss → im richtigen Moment ziehen
 class Fishing {
   constructor(game) { this.g = game; this.on = false; }
-  open() { const s = this.g.state; if (!s.dock.built) return; this.on = true; this.g.ui.close(); this.g.ui.show('fishUI'); this.cast(); }
-  close() { this.on = false; this.g.ui.show('fishUI', false); this.g.save(); this.g.ui.open('dock'); }
+  open() { const s = this.g.state; if (lvl(s, 'hafen') < 1) return; this.on = true; this.g.ui.close(); this.g.ui.show('fishUI'); this.cast(); }
+  close() { this.on = false; this.g.ui.show('fishUI', false); this.g.save(); this.g.ui.openBuilding('hafen', 'use'); }
   cast() {
     const p = fishParams(this.g.state); this.p = p; this.state = 'wait'; this.t = 0; this.wait = p.wait[0] + Math.random() * (p.wait[1] - p.wait[0]);
     $('fishMsg').textContent = 'Warte auf einen Biss …'; $('fishBtn').textContent = 'WARTEN …'; $('fishBtn').className = 'big dim'; $('fishMeter').classList.add('hidden'); $('fishBob').className = 'bob';
@@ -128,7 +129,7 @@ class Game {
   cap() { return UPGRADES.pack.value(this.state.up.pack); }
   bagN() { let n = 0; for (const k in this.state.bag) n += this.state.bag[k]; return n; }
   axeDamage() { return UPGRADES.axe.value(this.state.up.axe); }
-  coinValue() { return COIN_VALUE * (this.state.projects.bridge ? 1.05 : 1); }
+  coinValue() { return COIN_VALUE; }
   hasRes(need) { const s = this.state; for (const k in need) { const have = k === 'coins' ? s.coins : (s.store[k] || 0) + (s.bag[k] || 0); if (have < need[k]) return false; } return true; }
   spendRes(need) { const s = this.state; for (const k in need) { if (k === 'coins') { s.coins -= need[k]; continue; } let n = need[k]; const a = Math.min(n, s.store[k] || 0); s.store[k] = (s.store[k] || 0) - a; n -= a; if (n > 0) s.bag[k] -= n; } }
   save() { SaveSystem.save(this.state); }
@@ -156,13 +157,13 @@ class Game {
   // ------------------------------------------------------------ Modi
   toTitle() {
     this.mode = 'title'; this.pendingEnd = null; this.endLevel(); this.ui.close(); this.fishing.on = false;
-    ['hud', 'runHud', 'baseHud', 'upSheet', 'lvSheet', 'results', 'pause', 'levelIntro', 'btnJump', 'bossBar', 'fishUI'].forEach((id) => this.ui.show(id, false));
+    ['hud', 'runHud', 'baseHud', 'lvSheet', 'results', 'pause', 'levelIntro', 'btnJump', 'bossBar', 'fishUI'].forEach((id) => this.ui.show(id, false));
     this.ui.show('title'); $('tContinue').textContent = SaveSystem.has() ? 'WEITERSPIELEN' : 'SPIEL STARTEN'; this.ui.show('tNew', SaveSystem.has());
     this.input.visibleJoy = false; this.input.showJoy = false;
     this.base.visible = true; this.base.sync(this.state); this.hero.place(SPAWN.x, SPAWN.z, Math.PI); this.hero.showRing(false); this.heroLook();
     this.setLook('valley'); this.camYaw = 0; Music.setMode('base'); this.refreshXmas();
   }
-  heroLook() { this.hero.setSkin(this.state.skins[this.state.skin] ? this.state.skin : 'explorer'); this.hero.magnetBonus = this.state.projects.research ? 0.5 : 0; this.hero.setUpgrades(this.state.up); this.hero.setWood(this.bagN(), this.cap()); }
+  heroLook() { this.hero.setSkin(this.state.skins[this.state.skin] ? this.state.skin : 'explorer'); this.hero.magnetBonus = 0; this.hero.setUpgrades(this.state.up); this.hero.setWood(this.bagN(), this.cap()); }
   toBase(from) {
     this.endLevel(); this.mode = 'base'; this.paused = false; ensureQuests(this.state);
     ['title', 'runHud', 'results', 'levelIntro', 'pause', 'btnJump', 'bossBar'].forEach((id) => this.ui.show(id, false));
@@ -171,11 +172,25 @@ class Game {
     if (from === 'run') this.hero.place(ZONES.run.x, ZONES.run.z - 2.8, Math.PI); else this.hero.place(SPAWN.x, SPAWN.z, 0);
     this.zoneIn = { run: from === 'run' }; this.vel.set(0, 0, 0);
     this.hero.showRing(false); this.heroLook();
-    $('lvlChip').textContent = '⛺ Lager';
+    $('lvlChip').textContent = `${sectionOf(Math.min(this.state.unlocked, 30)).icon} Level ${Math.min(this.state.unlocked, 30)}`; this.ui.goal();
     Music.setMode('base'); this.updateTut(); this.ui.hud(); this.snapCam(); this.refreshXmas();
-    if (from === 'title') { const r = offlineProgress(this.state); if (r) { this.ui.offline(r); this.base.sync(this.state); } this.save(); }
+    if (from === 'run' && this.unlockShow) { const u = this.unlockShow; this.unlockShow = null; setTimeout(() => this.showUnlock(u), 700); }
+    if (from === 'title') { this.checkBuild(true); const r = offlineProgress(this.state, Date.now()), notes = this.state._notes || []; this.state._notes = null; if (r || notes.length) { this.ui.offline(r, notes); this.base.sync(this.state); } this.save(); }
   }
-  badges() { const x = xmasAlerts(this.state, this.now()); this.base.setBadges(claimable(this.state), this.state.trade.bank >= 50, x); $('sbXmas').classList.toggle('ping', x > 0); }
+  // Freischalt-Animation nach der Rückkehr: neue Welt (nach Boss) oder neuer Bauplatz
+  showUnlock(u) {
+    if (this.mode !== 'base') return;
+    if (u.world) { SFX.unlock(); this.ui.banner(`${u.world.icon} ${u.world.name}`, 'Neue Welt freigeschaltet! Neue Rohstoffe & Gebäudestufen', 'world'); this.celebrate(this.hero.pos); this.fx.sparkle(this.hero.pos.clone().setY(2), 40, '#b8f4ff', 5); }
+    for (const [i, id] of (u.plots || []).entries()) setTimeout(() => { if (this.mode !== 'base') return; SFX.unlock(); this.ui.banner(`${B[id].icon} Neuer Bauplatz`, `${B[id].name}: ${B[id].role.split('.')[0]}.`); this.base.pop(id); this.celebrate(SPOTS[id]); this.badges(); }, (u.world ? 3600 : 0) + i * 3600);
+  }
+  badges() {
+    const s = this.state, x = xmasAlerts(s, this.now()), now = Date.now();
+    const b = { markt: s.markt.bank >= 50, hafen: shipReady(s, now) > 0 };
+    for (const id of BUILD_ORDER) if (!s.build && canBuild(s, id).ok && affordable(s, nextLevel(s, id).cost) && lvl(s, id) === 0) b[id] = true; // neuer Bauplatz frei + bezahlbar
+    this.base.setBadges(claimable(s), b, x); $('sbXmas').classList.toggle('ping', x > 0);
+    $('sbIsland').classList.toggle('ping', !s.build && BUILD_ORDER.some((id) => canBuild(s, id).ok && affordable(s, nextLevel(s, id).cost)) || shipReady(s, now) > 0);
+    $('sbQuests').classList.toggle('ping', claimable(s) > 0);
+  }
   updateTut() {
     const s = this.state;
     if (s.tut < TUT.length) { this.ui.setHint(TUT[s.tut]); this.base.pointArrow(TUT_ZONE[s.tut]); }
@@ -218,17 +233,23 @@ class Game {
     if (success) {
       const first = !s.done[def.id];
       if (first) { r.bonusCoins = def.reward.coins; r.bonusCrystals = def.reward.crystals; s.done[def.id] = true; } else r.bonusCoins = Math.round(def.reward.coins * 0.2);
-      if (s.projects.research) r.bonusCrystals += 1;
       if (!def.countdown) {
         const m = medalFor(def, time); r.medal = m;
         if (m) { const old = s.medal[def.id], better = !old || MEDALS[m].rank > MEDALS[old].rank; r.medalBonus = Math.round(def.reward.coins * MEDALS[m].bonus * (better ? 1 : 0.2)); if (better) s.medal[def.id] = m; if (m === 'gold') this.track('gold'); }
       }
       if (!s.best[def.id] || time < s.best[def.id]) { r.record = !!s.best[def.id]; s.best[def.id] = Math.round(time * 10) / 10; }
       if (def.boss) { if (!s.bosses[def.boss]) { s.bosses[def.boss] = true; r.trophy = def.boss; } this.discover('animals', def.boss); this.track('boss'); }
+      // Nebenaufgaben: Belohnung pro Level nur einmal
+      s.sides = s.sides || {}; const sd = (s.sides[def.id] = s.sides[def.id] || {});
+      r.sides = L.sides().map((x) => { const had = !!sd[x.k], paid = x.ok && !had; if (paid) { sd[x.k] = true; s.crystals += x.reward.crystals || 0; r.sideCrystals = (r.sideCrystals || 0) + (x.reward.crystals || 0); } return { ...x, had, paid }; });
       const lv0 = xpLevel(s.xp);
       r.xp = Math.round((20 + def.id * 4 + (r.medal ? MEDALS[r.medal].xp : 0) + (def.boss ? 200 : 0)) * xpMult(s)); s.xp += r.xp;
       if (xpLevel(s.xp) > lv0) r.lvUp = xpLevel(s.xp);
-      if (s.unlocked <= def.id) { s.unlocked = def.id + 1; r.unlocked = def.id + 1; }
+      if (s.unlocked <= def.id) {
+        s.unlocked = def.id + 1; r.unlocked = def.id + 1;
+        const plots = BUILD_ORDER.filter((id) => B[id].unlock === s.unlocked && !B[id].needs);
+        if (def.boss || plots.length) this.unlockShow = { world: def.boss && s.unlocked <= LEVELS.length ? sectionOf(s.unlocked) : null, plots };
+      }
       s.coins += r.bonusCoins + r.medalBonus; s.crystals += r.bonusCrystals; s.stats.earned += r.bonusCoins + r.medalBonus;
       this.track('win');
       this.hero.cheer = 2.5; SFX.level(); this.fx.ring(this.hero.pos.clone(), '#ffe27a', 30, 1.4);
@@ -242,14 +263,15 @@ class Game {
   // ------------------------------------------------------------ Basis: Antippen von Gebäuden
   tap(x, y) {
     if (this.mode !== 'base' || this.paused || this.fishing.on) return;
-    if (!$('bSheet').classList.contains('hidden') || !$('upSheet').classList.contains('hidden') || !$('lvSheet').classList.contains('hidden')) return;
+    if (!$('bSheet').classList.contains('hidden') || !$('lvSheet').classList.contains('hidden')) return;
     this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), this.camera);
     const hits = this.ray.intersectObjects(this.base.clickables, true);
     for (const h of hits) {
       let o = h.object; while (o && !o.userData.click) o = o.parent;
       if (!o || !o.visible) continue;
       const id = o.userData.click; SFX.click();
-      if (id === 'upgrade') { this.ui.renderUpgrades(); this.ui.show('upSheet'); }
+      if (id === 'upgrade') this.ui.openBuilding('werkstatt', 'use');
+      else if (B[id]) this.ui.openBuilding(id);
       else if (id === 'xmas') this.ui.open('xmas');
       else if (id === 'sell') { this.ui.toast('Stell dich aufs VERKAUFEN-Feld – dann wird dein Holz verkauft 🪵'); this.base.pointArrow('sell'); }
       else this.ui.open(id);
@@ -259,42 +281,61 @@ class Game {
   // ------------------------------------------------------------ Lager & Verkaufen
   stashBag(all = true, silent = false) {
     const s = this.state; let n = 0;
-    for (const k of Object.keys(s.bag)) { if (!all && k === 'wood') continue; const v = s.bag[k]; if (v > 0) { s.store[k] = (s.store[k] || 0) + v; n += v; } delete s.bag[k]; }
-    if (!n) return 0;
+    let sold = 0, coins = 0;
+    for (const k of Object.keys(s.bag)) { if (!all && k === 'wood') continue; const v = s.bag[k]; if (v > 0) { const r = putStore(s, k, v); n += r.stored; sold += r.sold; coins += r.coins; } delete s.bag[k]; }
+    if (sold) { this.ui.toast(`📦 Lager voll! ${sold} Teile direkt verkauft (+${fmt(coins)} 🪙) – Lagerhaus ausbauen!`, true); SFX.cash(); this.ui.hud(); }
+    if (!n) { if (sold) { this.onWood(); this.save(); } return 0; }
     SFX.pop(2); this.onWood(); this.base.sync(s); this.fx.dustPuff(this.base.pileTop(), 6, 1);
     if (!silent) this.ui.toast(`📦 ${n} Teile ins Lager gebracht`); else this.ui.toast(`🎒 Rucksack ins Lager gebracht (${n})`);
     this.save(); this.ui.refreshSheet(); return n;
   }
   sellStore(k) {
-    const s = this.state, pm = priceMult(s), keys = k ? [k] : Object.keys(s.store); let coins = 0, wood = 0;
-    for (const r of keys) { const n = s.store[r] || 0; if (!n || !RES[r]) continue; coins += Math.round(RES[r].price * pm) * n; if (r === 'wood') wood += n; s.store[r] = 0; }
+    const s = this.state, keys = k ? [k] : Object.keys(s.store); let coins = 0, wood = 0;
+    for (const r of keys) { const n = s.store[r] || 0; if (!n || !RES[r]) continue; coins += sellPrice(s, r) * n; if (r === 'wood') wood += n; s.store[r] = 0; }
     if (!coins) return;
     s.coins += coins; s.stats.earned += coins; if (wood) this.track('sell', wood);
     SFX.cash(); this.ui.toast(`+${fmt(coins)} Münzen 🪙`, true); this.ui.coinFly(innerWidth / 2, innerHeight * 0.6, Math.min(12, 3 + Math.floor(coins / 100)));
     this.base.sync(s); this.save(); this.ui.hud(); this.ui.refreshSheet();
   }
-  buildTrade() {
-    const s = this.state, lv = s.trade.lvl; if (lv >= TRADE.cost.length) return; const c = TRADE.cost[lv];
-    if (s.coins < c) { SFX.error(); this.ui.toast('Nicht genug Münzen'); return; }
-    s.coins -= c; s.trade.lvl++; SFX.buy(); this.celebrate(SPOTS.trade); this.ui.toast(`🏪 Handelsposten Stufe ${s.trade.lvl}: ${TRADE.rate[s.trade.lvl]} Münzen/Minute`, true);
-    this.base.sync(s); this.save(); this.ui.hud(); this.ui.refreshSheet();
+  // ------------------------------------------------------------ Bauen (mit Bauzeit)
+  buildStart(id) {
+    const s = this.state, c = canBuild(s, id); if (!c.ok) { SFX.error(); this.ui.toast(c.why); return; }
+    const nx = nextLevel(s, id); if (!affordable(s, nx.cost)) { SFX.error(); this.ui.toast('Dir fehlen noch Rohstoffe oder Münzen'); return; }
+    this.spendRes(nx.cost); startBuild(s, id); SFX.upgrade(); this.vibrate(20);
+    const P = SPOTS[id]; this.fx.dustPuff(new THREE.Vector3(P.x, 0.3, P.z), 14, 2.2); this.base.sync(s); this.updateBuildTimer();
+    this.ui.toast(`🏗️ ${B[id].name} Stufe ${s.build.to}: Bau gestartet (${fmtDur(nx.time)})`, true);
+    this.onWood(); this.badges(); this.save(); this.ui.hud(); this.ui.refreshSheet();
   }
-  collectTrade() {
-    const s = this.state, n = Math.floor(s.trade.bank); if (n < 1) return;
-    s.trade.bank -= n; s.coins += n; s.stats.earned += n; SFX.cash();
-    const p = this.screenOf(SPOTS.trade.x, 3, SPOTS.trade.z); this.ui.coinFly(p.x, p.y, Math.min(14, 3 + Math.floor(n / 50)));
-    this.ui.toast(`+${fmt(n)} Münzen vom Handelsposten`, true); this.badges(); this.save(); this.ui.hud(); this.ui.refreshSheet();
+  rushBuild() {
+    const s = this.state; if (!s.build) return; const c = rushCost(s);
+    if (s.crystals < c) { SFX.error(); this.ui.toast(`Du brauchst ${c} 💎`); return; }
+    s.crystals -= c; s.build.end = Date.now(); this.checkBuild(); this.ui.hud();
   }
-  buildSaw() {
-    const s = this.state, lv = s.saw.lvl; if (lv >= SAWMILL.cost.length) return; const c = SAWMILL.cost[lv];
-    if (!this.hasRes(c)) { SFX.error(); this.ui.toast('Dir fehlen noch Rohstoffe oder Münzen'); return; }
-    this.spendRes(c); s.saw.lvl++; SFX.buy(); this.celebrate(SPOTS.saw); this.ui.toast(`🪚 Sägewerk Stufe ${s.saw.lvl}!`, true);
-    this.onWood(); this.base.sync(s); this.save(); this.ui.refreshSheet();
+  // fertige Bauaufträge abschließen (auch nach Neustart: Zeit ist echte Uhrzeit)
+  checkBuild(silent = false) {
+    const s = this.state, b = finishBuild(s, Date.now()); if (!b) return;
+    const d = B[b.id]; this.base.sync(s); this.heroLook(); this.badges(); this.save();
+    if (silent || this.mode !== 'base') { this.ui.toast(`${d.icon} ${d.name} Stufe ${b.to} ist fertig!`, true); return; }
+    SFX.built(); this.base.pop(b.id); this.celebrate(SPOTS[b.id]); this.fx.dustPuff(new THREE.Vector3(SPOTS[b.id].x, 0.4, SPOTS[b.id].z), 18, 2.6);
+    this.ui.banner(`${d.icon} ${d.name}`, `Stufe ${b.to} fertig! ${d.levels[b.to].eff}`);
+    this.ui.refreshSheet(); this.ui.hud();
   }
-  feedSaw() { const s = this.state, n = s.bag.wood || 0; if (!n) return; s.store.wood = (s.store.wood || 0) + n; delete s.bag.wood; SFX.pop(3); this.onWood(); this.base.sync(s); this.ui.toast(`🪵 ${n} Holz fürs Sägewerk eingelagert`); this.save(); this.ui.refreshSheet(); }
-  buildDock() {
-    const s = this.state; if (s.dock.built) return; if (s.coins < DOCK.cost) { SFX.error(); this.ui.toast('Nicht genug Münzen'); return; }
-    s.coins -= DOCK.cost; s.dock.built = true; SFX.buy(); this.celebrate(SPOTS.dock); this.ui.toast('🎣 Angelplatz gebaut!', true); this.base.sync(s); this.save(); this.ui.hud(); this.ui.refreshSheet();
+  updateBuildTimer() { const s = this.state; if (!s.build) return; this.base.setTimer(fmtLeft(buildLeft(s)), buildProg(s)); }
+  collectMarket() {
+    const s = this.state, n = Math.floor(s.markt.bank); if (n < 1) return;
+    s.markt.bank -= n; s.coins += n; s.stats.earned += n; SFX.cash();
+    const p = this.screenOf(SPOTS.markt.x, 3, SPOTS.markt.z); this.ui.coinFly(p.x, p.y, Math.min(14, 3 + Math.floor(n / 50)));
+    this.ui.toast(`+${fmt(n)} Münzen vom Marktplatz`, true); this.badges(); this.save(); this.ui.hud(); this.ui.refreshSheet();
+  }
+  sendShip(i) {
+    const s = this.state, r = shipSend(s, +i); if (!r.ok) { SFX.error(); this.ui.toast(r.why); return; }
+    SFX.upgrade(); this.ui.toast('⛵ Das Schiff legt ab!', true); this.base.sync(s); this.onWood(); this.badges(); this.save(); this.ui.refreshSheet();
+  }
+  claimShips() {
+    const s = this.state, r = shipClaim(s); if (!r.n) return;
+    SFX.cash(); const p = this.screenOf(SPOTS.hafen.x, 2, SPOTS.hafen.z); this.ui.coinFly(p.x, p.y, Math.min(14, 4 + r.n * 3));
+    this.ui.toast(`⚓ ${r.n} Schiff${r.n > 1 ? 'e' : ''} zurück: +${fmt(r.coins)} 🪙${r.crystals ? ` +${r.crystals} 💎` : ''}`, true);
+    this.base.sync(s); this.badges(); this.save(); this.ui.hud(); this.ui.refreshSheet();
   }
   sellFish(k) {
     const s = this.state, keys = k ? [k] : Object.keys(s.fish); let coins = 0;
@@ -316,23 +357,18 @@ class Game {
     const s = this.state, p = bookProgress(s, cat); if (!p.done || p.claimed) return;
     s.book.claimed[cat] = true; s.coins += p.reward.coins; s.crystals += p.reward.crystals; SFX.level(); this.ui.toast(`📖 Seite vollständig! +${fmt(p.reward.coins)} 🪙 +${p.reward.crystals} 💎`, true); this.save(); this.ui.hud(); this.ui.refreshSheet();
   }
-  buildProject(id) {
-    const s = this.state, p = PROJECTS[id]; if (!p || s.projects[id]) return;
-    if (!this.hasRes(p.need)) { SFX.error(); this.ui.toast('Dir fehlen noch Rohstoffe oder Münzen'); return; }
-    this.spendRes(p.need); s.projects[id] = true; SFX.level(); this.ui.toast(`${p.icon} ${p.name} gebaut! ${p.desc}`, true);
-    this.base.sync(s); this.heroLook(); this.celebrate(this.base.projects[id].position); this.save(); this.ui.hud(); this.ui.refreshSheet();
-  }
   celebrate(p) { const v = new THREE.Vector3(p.x, 1, p.z); this.fx.ring(v, '#ffe27a', 30, 1.6); this.fx.sparkle(v.clone().setY(2), 30, '#fff3a0', 4); this.shake(0.15); this.vibrate(30); }
   screenOf(x, y, z) { const p = new THREE.Vector3(x, y, z).project(this.camera); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight }; }
   buyUpgrade(id) {
     const s = this.state, u = UPGRADES[id], l = s.up[id]; if (l >= u.max) return;
+    if (l >= upCap(s, id)) { SFX.error(); this.ui.toast(`🔨 Erst die Werkstatt ausbauen (Stufe ${lvl(s, 'werkstatt') + 1})`); return; }
     const cost = u.cost(l); if (s.coins < cost) { SFX.error(); this.ui.toast('Nicht genug Münzen – mach noch einen Run! 🌲'); return; }
-    s.coins -= cost; s.up[id]++; SFX.buy(); this.vibrate(20);
+    s.coins -= cost; s.up[id]++; SFX.upgrade(); this.vibrate(20);
     this.heroLook(); this.hero.cheer = 0.9;
     this.fx.ring(this.hero.pos.clone(), '#a8ff8a', 26, 1); this.fx.sparkle(this.hero.pos.clone().setY(1.2), 20, '#fff3a0', 3);
     this.ui.toast(`${u.icon} ${u.name} Stufe ${s.up[id]}: ${u.fmt(u.value(s.up[id]))}`, true);
     if (s.tut === 2) s.tut = 3;
-    this.save(); this.ui.hud(); this.ui.renderUpgrades(); this.updateTut();
+    this.save(); this.ui.hud(); this.ui.refreshSheet(); this.updateTut();
   }
   // Holz-Ankauf: nur Holz wird hier verkauft, alles andere wandert ins Lager
   sellTick(dt) {
@@ -365,11 +401,11 @@ class Game {
     for (const id in ZONES) {
       const z = ZONES[id], inside = Math.hypot(h.x - z.x, h.z - z.z) < z.r, was = this.zoneIn[id];
       if (inside && !was) {
-        if (id === 'upgrade') { SFX.click(); this.ui.renderUpgrades(); this.ui.show('upSheet'); }
+        if (id === 'upgrade') { SFX.click(); this.ui.openBuilding('werkstatt', 'use'); }
         if (id === 'run') { SFX.click(); this.ui.renderLevels(); this.ui.show('lvSheet'); }
         if (id === 'sell') { const other = this.bagN() - (this.state.bag.wood || 0); if (other > 0) this.stashBag(false); else if (!(this.state.bag.wood > 0)) this.ui.toast('Kein Holz im Rucksack – ab in den Wald! 🌲'); }
       }
-      if (!inside && was) { if (id === 'sell' && this.selling) this.finishSell(); if (id === 'upgrade') this.ui.show('upSheet', false); if (id === 'run') this.ui.show('lvSheet', false); }
+      if (!inside && was) { if (id === 'sell' && this.selling) this.finishSell(); if (id === 'upgrade' && this.ui.cur === 'bld' && this.ui.bid === 'werkstatt') this.ui.close(); if (id === 'run') this.ui.show('lvSheet', false); }
       if (inside && id === 'sell') this.sellTick(this.dtNow);
       this.zoneIn[id] = inside;
     }
@@ -412,7 +448,7 @@ class Game {
       // Wirtschaft läuft immer (auch während eines Runs)
       if (this.mode !== 'title') {
         this.ecoT += dt;
-        if (this.ecoT >= 0.5) { const r = tickEconomy(this.state, this.ecoT); this.ecoT = 0; if (this.mode === 'base') { if (r.planks || r.goods) { this.base.sync(this.state); this.ui.refreshSheet(); } this.ui.live(); } this.badgeT = (this.badgeT || 0) + 1; if (this.badgeT % 4 === 0) this.badges(); }
+        if (this.ecoT >= 0.5) { const r = tickEconomy(this.state, this.ecoT); this.ecoT = 0; this.checkBuild(); this.updateBuildTimer(); this.ui.goal(); if (this.mode === 'base') { if (r.planks || r.goods || r.wood) { this.base.sync(this.state); this.ui.refreshSheet(); } this.ui.live(); } this.badgeT = (this.badgeT || 0) + 1; if (this.badgeT % 4 === 0) this.badges(); }
       }
       if (this.mode === 'base') {
         if (!this.fishing.on) this.moveBase(dt);
@@ -498,13 +534,14 @@ class Game {
     on('sClose', () => { SFX.click(); this.ui.show('settings', false); });
     on('sCtrl', () => { SFX.click(); this.ui.show('settings', false); this.ctrlEdit.open(); });
     on('sSkin', () => { this.nextSkin(); if (Object.keys(this.state.skins).length < 2) this.ui.toast('Weitere Outfits gibt es im Adventskalender 🎄'); });
-    on('upX', () => { SFX.click(); this.ui.show('upSheet', false); });
     on('lvX', () => { SFX.click(); this.ui.show('lvSheet', false); });
     on('bX', () => { SFX.click(); this.ui.close(); });
     on('offOk', () => { SFX.click(); this.ui.show('offline', false); });
     on('fishX', () => { SFX.click(); this.fishing.close(); });
     on('fishBtn', () => this.fishing.press());
-    for (const [id, sheet] of [['sbXmas', 'xmas'], ['sbQuests', 'quests'], ['sbBook', 'book'], ['sbBuild', 'build'], ['sbStore', 'store']]) on(id, () => { SFX.click(); this.ui.open(sheet); });
+    for (const [id, sheet] of [['sbXmas', 'xmas'], ['sbIsland', 'island'], ['sbQuests', 'quests'], ['sbBook', 'book']]) on(id, () => { SFX.click(); this.ui.open(sheet); });
+    on('goalChip', () => { SFX.click(); const id = $('goalChip').dataset.id; if (id) this.ui.openBuilding(id, $('goalChip').classList.contains('ship') ? 'use' : 'up'); else { this.ui.close(); this.ui.renderLevels(); this.ui.show('lvSheet'); } });
+    on('storeChip', () => { SFX.click(); this.ui.openBuilding('lager', 'use'); });
     $('btnJump').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.input.pressJump(); });
     on('btnJump', () => {});
     on('resBtn', () => { SFX.click(); $('fade').classList.add('on'); setTimeout(() => { this.toBase('run'); $('fade').classList.remove('on'); }, 380); });
@@ -512,7 +549,7 @@ class Game {
     on('cYes', () => { SFX.click(); this.ui.show('confirm', false); this.confirmFn && this.confirmFn(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { Music.stop(); this.save(); if (this.mode === 'run' && this.level?.started && !this.level.ended) this.pause(true); }
-      else { this.kickMusic(); if (this.mode === 'base') { const r = offlineProgress(this.state); if (r) { this.ui.offline(r); this.base.sync(this.state); this.save(); } } }
+      else { this.kickMusic(); if (this.mode === 'base') { this.checkBuild(true); const r = offlineProgress(this.state, Date.now()); if (r) { this.ui.offline(r); this.base.sync(this.state); this.save(); } } }
     });
   }
   confirm(title, text, fn) { $('cTitle').textContent = title; $('cText').textContent = text; this.confirmFn = fn; this.ui.show('confirm'); }

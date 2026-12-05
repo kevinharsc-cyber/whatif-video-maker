@@ -5,7 +5,8 @@ import { NODES, RES, UPGRADES, BASE_SPEED, MAX_HEARTS, ARTIFACTS } from './data.
 import { SFX } from './audio.js';
 import { makeNode, makeLoot, makeHeart, makeArtifact, isCached } from './props.js';
 import { Animal } from './creatures.js';
-import { Mud, Stream, Chasm, Boulder, Wall, Trap, Energy } from './hazards.js';
+import { Mud, Stream, Chasm, Boulder, Wall, Trap, Energy, BrokenBridge } from './hazards.js';
+import { LOST, CARGO, SIDES, makeLost, makeCargo, makeChest } from './objectives.js';
 import { BOSSES } from './boss.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -34,7 +35,7 @@ export class Level {
     this.nodes = []; this.obst = []; this.items = []; this.animals = []; this.hazards = []; this.cols = []; this.pits = []; this.strips = []; this.rays = [];
     // Run-Zustand
     this.elapsed = 0; this.hearts = MAX_HEARTS; this.coinsPicked = 0; this.coinsLost = 0; this.coinsEarned = 0; this.crystals = 0; this.giants = 0; this.felled = 0;
-    this.gathered = {}; this.artifacts = []; this.vel = V(); this.pitT = 0; this.heartSpawn = 12; this.holdT = 0; this.started = false; this.ended = false; this.reached = false;
+    this.gathered = {}; this.found = 0; this.hits = 0; this.foxN = 0; this.repaired = false; this.chestFound = false; this.carrying = null; this.artifacts = []; this.vel = V(); this.pitT = 0; this.heartSpawn = 12; this.holdT = 0; this.started = false; this.ended = false; this.reached = false;
     this.fullWarn = 0; this.hardWarn = 0; this.lastPos = V(); this.heroMax = BASE_SPEED * UPGRADES.speed.value(game.state.up.speed);
     if (this.isBoss) this.buildArena(); else this.buildCorridor();
     this.buildCommon();
@@ -57,18 +58,20 @@ export class Level {
     const list = [];
     for (const k of ['stream', 'bridge', 'platforms', 'gap', 'boulder', 'wall', 'energy']) for (let i = 0; i < (o[k] || 0); i++) list.push(k);
     list.sort(() => R() - 0.5);
+    const fix = def.tasks.find((t) => t.t === 'repair'); if (fix) list.splice(Math.ceil(list.length / 2), 0, 'repair'); // kaputte Brücke in der Levelmitte
     const span = L - 44;
     list.forEach((k, i) => {
       const zc = 26 + ((i + 0.5) / list.length) * span + (R() - 0.5) * (span / list.length) * 0.4;
-      const len = k === 'stream' ? 3.6 + R() * 1.4 : k === 'gap' ? 2.3 : k === 'platforms' ? 6.6 : k === 'bridge' ? 5.2 : 1.6;
+      const len = k === 'stream' ? 3.6 + R() * 1.4 : k === 'gap' ? 2.3 : k === 'platforms' ? 6.6 : k === 'bridge' || k === 'repair' ? 5.2 : 1.6;
       const z0 = zc - len / 2, z1 = zc + len / 2; this.strips.push({ k, z0, z1, zc, len });
       if (k === 'stream') this.pits.push({ z0, z1, depth: 0.4 });
-      if (k === 'bridge' || k === 'platforms' || k === 'gap') this.pits.push({ z0, z1, depth: look === 'river' ? 2.2 : 4 });
+      if (k === 'bridge' || k === 'platforms' || k === 'gap' || k === 'repair') this.pits.push({ z0, z1, depth: look !== 'ancient' && (look === 'river' || k === 'repair') ? 2.2 : 4 });
     });
     this.buildGround();
     for (const s of this.strips) {
       let hz;
       if (s.k === 'stream') hz = new Stream(this, s.zc, s.len, R() < 0.5 ? -1 : 1);
+      else if (s.k === 'repair') hz = new BrokenBridge(this, s.z0, look === 'ancient' ? 'ancient' : 'river', fix.n);
       else if (s.k === 'bridge' || s.k === 'platforms' || s.k === 'gap') hz = new Chasm(this, s.z0, s.k, look === 'river' ? 'river' : 'ancient');
       else if (s.k === 'boulder') hz = new Boulder(this, s.zc);
       else if (s.k === 'wall') hz = new Wall(this, s.zc);
@@ -131,6 +134,15 @@ export class Level {
     for (let i = 0; i < def.crystals; i++) for (let tries = 0; tries < 40; tries++) { const x = (R() < 0.5 ? -1 : 1) * (H - 1.2 - R() * 0.8), z = 25 + R() * (L - 40); if (this.free(x, z, 1.4) && !this.inStrip(z, 1)) { this.addItem('crystal', x, z); break; } }
     for (let i = 0; i < (def.hearts || 0); i++) { const p = this.freeSpot(1.2, 40 + ((i + 0.5) / def.hearts) * (L - 60) - 10, 20); if (p) this.addItem('heart', p.x, p.z); }
     if (def.artifact) { const k = ART_BY_LEVEL[def.id] || 'amulet'; for (let tries = 0; tries < 60; tries++) { const x = (R() < 0.5 ? -1 : 1) * (H - 0.9), z = L * 0.45 + R() * L * 0.4; if (this.free(x, z, 1.4) && !this.inStrip(z, 2)) { this.addItem('artifact', x, z).key = k; break; } } }
+    // ---------- Suche, Lieferung, Schatztruhe
+    const find = def.tasks.find((t) => t.t === 'find');
+    if (find) for (let i = 0; i < find.n; i++) for (let tries = 0; tries < 80; tries++) {
+      const z = 22 + ((i + 0.5) / find.n) * (L - 44) + (R() - 0.5) * 14, x = (R() < 0.5 ? -1 : 1) * (H - 1.0 - R() * 2.5);
+      if (this.free(x, z, 1.3) && !this.inStrip(z, 2)) { this.addItem('lost', x, z); break; }
+    }
+    if (def.tasks.some((t) => t.t === 'carry')) this.addItem('cargo', 1.6, 4.5);
+    if ((def.side || []).includes('chest')) for (let tries = 0; tries < 80; tries++) { const x = (R() < 0.5 ? -1 : 1) * (H - 0.7), z = L * 0.3 + R() * L * 0.5; if (this.free(x, z, 1.2) && !this.inStrip(z, 2)) { this.addItem('chest', x, z); break; } }
+    this.crystalTotal = this.items.filter((i) => i.kind === 'crystal').length;
     // ---------- Ziel & Startschild
     this.finish = this.add(M.makeFinish(), 0, 0, L); this.finish.scale.set(1.6, 1.2, 1);
     const sign = new THREE.Group(); const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.2, 8), M.mat('#6b4426')); post.position.y = 1.1; post.castShadow = true;
@@ -256,14 +268,16 @@ export class Level {
   }
   addItem(kind, x, z, extra = {}) {
     let mesh;
-    if (kind === 'coin') mesh = M.makeCoin(); else if (kind === 'crystal') mesh = M.makeCrystal(); else if (kind === 'heart') mesh = makeHeart(); else if (kind === 'artifact') mesh = makeArtifact(); else mesh = makeLoot(extra.res);
-    const y = kind === 'coin' ? 0.75 : kind === 'heart' ? 0.7 : kind === 'crystal' ? 0.1 : kind === 'artifact' ? 0 : 0.5;
+    if (kind === 'coin') mesh = M.makeCoin(); else if (kind === 'crystal') mesh = M.makeCrystal(); else if (kind === 'heart') mesh = makeHeart(); else if (kind === 'artifact') mesh = makeArtifact();
+    else if (kind === 'lost') mesh = makeLost(this.look); else if (kind === 'cargo') mesh = makeCargo(this.look); else if (kind === 'chest') mesh = makeChest(); else if (extra.mesh) mesh = extra.mesh; else mesh = makeLoot(extra.res);
+    const y = kind === 'coin' ? 0.75 : kind === 'heart' ? 0.7 : kind === 'crystal' ? 0.1 : kind === 'artifact' || kind === 'lost' || kind === 'cargo' || kind === 'chest' || extra.mesh ? 0 : 0.5;
     this.add(mesh, x, y, z);
     const it = { kind, mesh, pos: mesh.position, live: true, pull: false, ph: this.R() * 6, y0: y, ...extra };
     if (kind === 'artifact') { const glow = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.75, 32), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.6, toneMapped: false, depthWrite: false })); glow.rotation.x = -Math.PI / 2; glow.position.y = 0.04; mesh.add(glow); it.glow = glow; }
     this.items.push(it); return it;
   }
   dispose() {
+    if (this.carrying) { this.carrying.mesh.parent?.remove(this.carrying.mesh); this.carrying = null; }
     this.scene.remove(this.g);
     this.g.traverse((o) => { if ((o.isMesh || o.isPoints) && !o.userData.keepGeo) { const g = o.geometry; if (g && !isCached(g) && g !== M.LOG_GEO && !Object.values(stumpCache).includes(g)) g.dispose?.(); } });
   }
@@ -279,11 +293,42 @@ export class Level {
       if (t.t === 'giant') { cur = this.giants; ok = cur >= t.n; txt = `🌳 ${Math.min(cur, t.n)}/${t.n}`; }
       if (t.t === 'hearts') { ok = this.hearts >= t.n; txt = ok ? `❤️ ${t.n}+` : '💔'; }
       if (t.t === 'goal') { ok = this.reached; txt = '🏁'; }
+      if (t.t === 'find') { cur = Math.min(this.found, t.n); ok = cur >= t.n; txt = `${LOST[this.look].icon} ${cur}/${t.n}`; }
+      if (t.t === 'carry') { const c = this.carrying?.kind === 'cargo'; ok = this.reached && c; txt = `${CARGO[this.look].icon} ${c ? 'trägst du' : 'aufheben!'}`; }
+      if (t.t === 'repair') { ok = this.repaired; txt = ok ? '🌉' : `🌉 ${Math.min(this.game.state.bag.wood || 0, t.n)}/${t.n} 🪵`; }
       if (t.t === 'boss') { ok = !!this.boss?.dead; txt = this.boss ? `👑 ${this.boss.maxHp - this.boss.hp}/${this.boss.maxHp}` : '👑'; }
       out.push({ ...t, cur, ok, txt });
     }
     return out;
   }
+  // Nebenaufgaben: { k, icon, txt, ok }
+  sides() {
+    return (this.def.side || []).map((k) => {
+      let ok = false;
+      if (k === 'chest') ok = this.chestFound;
+      if (k === 'nohit') ok = this.hits === 0;
+      if (k === 'fox') ok = this.foxN > 0;
+      if (k === 'crystals') ok = this.crystalTotal > 0 && this.crystals >= this.crystalTotal;
+      if (k === 'gold') ok = this.elapsed <= this.def.medals.gold;
+      return { k, ...SIDES[k], ok };
+    });
+  }
+  // Tragen: Lieferkiste oder goldene Eichel über dem Kopf
+  pickUp(it) {
+    const hero = this.game.hero; it.live = false; this.carrying = it; this.g.remove(it.mesh);
+    hero.root.add(it.mesh); it.mesh.position.set(0, 1.95, 0); it.mesh.rotation.set(0, 0, 0); it.mesh.scale.setScalar(0.8);
+    if (it.mesh.userData.beacon) it.mesh.userData.beacon.visible = false;
+    SFX.pop(4); this.game.ui.runHud();
+  }
+  dropCarry(silent = false) {
+    const it = this.carrying; if (!it) return; const hero = this.game.hero; this.carrying = null;
+    hero.root.remove(it.mesh); this.g.add(it.mesh); it.mesh.scale.setScalar(1); it.mesh.position.set(hero.pos.x + (Math.random() - 0.5), 0, hero.pos.z - 0.6);
+    if (this.isBoss) { const d = Math.hypot(it.pos.x, it.pos.z); if (d > 11) it.pos.multiplyScalar(11 / d); } else it.pos.x = Math.max(-this.HALF + 0.5, Math.min(this.HALF - 0.5, it.pos.x));
+    if (it.mesh.userData.beacon) it.mesh.userData.beacon.visible = true;
+    it.live = true; it.delay = 1.0; if (!silent) this.game.ui.toast(`${it.kind === 'cargo' ? CARGO[this.look].icon : '🌰'} Fallen gelassen – heb es wieder auf!`);
+    this.game.ui.runHud();
+  }
+  useCarry() { const it = this.carrying; if (!it) return null; this.carrying = null; this.game.hero.root.remove(it.mesh); return it; }
   // fehlt der Axt die Stufe für eine Aufgabe?
   axeNeeded() {
     let need = 0; for (const t of this.def.tasks) { const k = t.t === 'res' ? RES_NODE[t.r] : t.t === 'giant' ? 'giant' : null; if (k) need = Math.max(need, NODES[k].needAxe); }
@@ -297,6 +342,8 @@ export class Level {
       if (it.kind === 'coin') { it.mesh.rotation.y = t * 2.5 + it.ph; it.mesh.position.y = 0.75 + Math.sin(t * 3 + it.ph) * 0.08; }
       else if (it.kind === 'heart') { it.mesh.rotation.y = t * 2 + it.ph; it.mesh.position.y = 0.7 + Math.sin(t * 3 + it.ph) * 0.1; const s = 1 + Math.max(0, Math.sin(t * 6)) * 0.12; it.mesh.scale.setScalar(s); }
       else if (it.kind === 'crystal') { it.mesh.rotation.y = t * 1.5 + it.ph; if (it.mesh.userData.core) it.mesh.userData.core.material.opacity = 0.5 + 0.3 * Math.sin(t * 4 + it.ph); }
+      else if (it.mesh.userData.beacon) { it.mesh.userData.beacon.material.opacity = 0.18 + 0.12 * Math.sin(t * 3 + it.ph); it.mesh.rotation.y = t * 0.8; }
+      else if (it.kind === 'chest') it.mesh.position.y = Math.abs(Math.sin(t * 2.2 + it.ph)) * 0.05;
       else if (it.kind === 'artifact' && it.glow) { it.glow.material.opacity = 0.35 + 0.3 * Math.sin(t * 4); it.glow.scale.setScalar(1 + 0.15 * Math.sin(t * 4)); }
     }
     for (const r of this.rays) r.material.opacity = 0.22 + 0.08 * Math.sin(t * 0.7 + r.position.z);
@@ -331,7 +378,7 @@ export class Level {
     const j = input.joy(), cy = g.camYaw || 0;
     const fx = Math.sin(cy), fz = Math.cos(cy), rx = -Math.cos(cy), rz = Math.sin(cy);
     const dx = fx * j.y + rx * j.x, dz = fz * j.y + rz * j.x;
-    this.heroMax = BASE_SPEED * UPGRADES.speed.value(st.up.speed);
+    this.heroMax = BASE_SPEED * UPGRADES.speed.value(st.up.speed) * (this.carrying ? 0.85 : 1);
     let want = 0;
     if (j.m > 0.1 && hero.stun <= 0) {
       hero.targetYaw = Math.atan2(dx, dz);
@@ -355,7 +402,7 @@ export class Level {
     if (hero.knock) { hero.pos.addScaledVector(hero.knock, dt * 6); hero.knock.multiplyScalar(1 - dt * 6); if (hero.knock.lengthSq() < 0.01) hero.knock = null; }
     this.collide(hero);
     for (const h of this.hazards) if (hero.pos.z > h.z0 - 3 && hero.pos.z < h.z1 + 3) h.collide(hero.pos, hero.radius, hero);
-    if (this.isBoss) { this.boss.collide?.(hero.pos, hero.radius); const d = Math.hypot(hero.pos.x, hero.pos.z), m = 12.3 - hero.radius; if (d > m) hero.pos.multiplyScalar(m / d); hero.pos.y = Math.max(hero.pos.y, hero.airborne ? -1 : 0); }
+    if (this.isBoss) { this.boss.collide?.(hero.pos, hero.radius); const d = Math.hypot(hero.pos.x, hero.pos.z), gate = this.boss.exitOpen && Math.abs(hero.pos.x) < 1.3 && hero.pos.z > 0, m = (gate ? 15 : 12.3) - hero.radius; if (d > m) hero.pos.multiplyScalar(m / d); hero.pos.y = Math.max(hero.pos.y, hero.airborne ? -1 : 0); }
     else { hero.pos.x = Math.max(-this.HALF, Math.min(this.HALF, hero.pos.x)); hero.pos.z = Math.max(-3, Math.min(this.L + 3, hero.pos.z)); }
     const moved = Math.hypot(hero.pos.x - this.lastPos.x, hero.pos.z - this.lastPos.z) / Math.max(dt, 1e-4);
     hero.speed += (Math.min(moved, 12) - hero.speed) * Math.min(1, dt * 10);
@@ -372,7 +419,7 @@ export class Level {
     if (this.boss) {
       this.heartSpawn -= dt;
       if (this.heartSpawn <= 0) { this.heartSpawn = 22; if (this.hearts < MAX_HEARTS && !this.items.some((i) => i.live && i.kind === 'heart')) { const a = this.R() * 6.28, r = 4 + this.R() * 6; this.addItem('heart', Math.cos(a) * r, Math.sin(a) * r - 2); g.ui.toast('❤️ Ein Herz ist aufgetaucht!'); } }
-      if (this.boss.dead && this.boss.t > 1.2) { this.reached = true; hero.cheer = 1.2; this.end('goal'); }
+      if (this.boss.dead && (this.boss.exitGate ? hero.pos.z > 12.8 : this.boss.t > 1.2)) { this.reached = true; hero.cheer = 1.2; this.end('goal'); }
     } else if (hero.pos.z >= this.L) { this.reached = true; this.end('goal'); }
   }
   // Kollision mit Bäumen, Steinen, Dornen, Stämmen, Bossen
@@ -414,7 +461,8 @@ export class Level {
   damage(src, knock = 1.4) {
     const g = this.game, st = g.state, hero = g.hero;
     if (this.ended || hero.flash > 0 || hero.down || this.pitT > 0) return false;
-    this.hearts--; hero.hurt(UPGRADES.shield.value(st.up.shield)); SFX.hurt(); g.shake(0.35); g.vibrate(60);
+    this.hearts--; this.hits++; hero.hurt(UPGRADES.shield.value(st.up.shield)); SFX.hurt(); g.shake(0.35); g.vibrate(60);
+    if (this.carrying) this.dropCarry();
     if (src && src.pos && knock) { const away = V(hero.pos.x - src.pos.x, 0, hero.pos.z - src.pos.z); if (away.lengthSq() < 1e-4 && src.dir) away.copy(src.dir); if (src.dir) away.normalize().addScaledVector(src.dir, 0.6); hero.knock = away.setY(0).normalize().multiplyScalar(knock); }
     this.vel.set(0, 0, 0);
     // bis zu 3 Teile aus dem Rucksack fallen heraus (kann man wieder aufsammeln)
@@ -437,7 +485,7 @@ export class Level {
     if (ch.look === 'river') SFX.splash(); else SFX.whoosh();
     g.shake(0.25);
     if (hero.flash <= 0) {
-      this.hearts--; SFX.hurt(); g.vibrate(60); g.ui.toast('Abgestürzt! −1 ❤️'); g.ui.runHud();
+      this.hearts--; this.hits++; SFX.hurt(); g.vibrate(60); g.ui.toast('Abgestürzt! −1 ❤️'); g.ui.runHud();
       if (this.hearts <= 0) { this.pitT = 0; hero.sink = 0; hero.place(this.pitSpawn.x, this.pitSpawn.z, 0); hero.fall(); SFX.fail(); this.end('hearts'); }
     }
   }
@@ -549,6 +597,7 @@ export class Level {
     SFX.steal(); g.ui.toast(`🦊 Der Fuchs hat ${n} Münzen geklaut – fang ihn!`, true); g.ui.hud(); g.ui.runHud();
   }
   foxCaught(n, fox) {
+    this.foxN++;
     const g = this.game; this.coinsLost -= n; const val = fox.val || 0; g.state.coins += val; this.coinsEarned += val; fox.val = 0;
     g.state.stats.foxes = (g.state.stats.foxes || 0) + 1; g.track('fox'); SFX.cash(); g.fx.sparkle(fox.pos.clone().setY(0.6), 16, '#ffe27a', 3);
     g.ui.toast(n ? `Gefangen! ${n} Münzen zurück 🪙` : 'Gefangen!', true); g.ui.hud(); g.ui.runHud();
@@ -568,6 +617,7 @@ export class Level {
       if (it.delay > 0) { it.delay -= dt; continue; }
       if (!this.started || this.ended) continue;
       const d = Math.hypot(it.pos.x - hero.pos.x, it.pos.z - hero.pos.z);
+      if (it.kind === 'lost' || it.kind === 'cargo' || it.kind === 'chest' || it.kind === 'gold') { if (d < 1.15 && !hero.down && this.pitT <= 0) this.special(it, hero); continue; }
       const want = it.kind !== 'res' || g.bagN() < g.cap();
       const reach = it.kind === 'heart' || it.kind === 'artifact' ? 1.0 : mag + 0.3;
       if (!it.pull && want && d < reach && Math.abs(it.pos.y - hero.pos.y) < 2.5) it.pull = true;
@@ -588,6 +638,19 @@ export class Level {
     if (it.kind === 'heart') { g.track('heart'); g.fx.flash(at, '#ff4a6a', 1.4); if (this.hearts < MAX_HEARTS) { this.hearts++; SFX.heart(); g.ui.toast('❤️ +1 Herz'); } else { st.coins += 20; this.coinsEarned += 20; SFX.coin(); g.ui.toast('❤️ Herzen voll: +20 Münzen'); } g.ui.runHud(); g.ui.hud(); }
     if (it.kind === 'artifact') { const k = it.key; this.artifacts.push(k); g.discover('artifacts', k); SFX.level(); g.fx.flash(at, '#ffe27a', 2); g.fx.sparkle(at, 30, '#ffe27a', 4); g.ui.toast(`🏺 Artefakt gefunden: ${ARTIFACTS[k].icon} ${ARTIFACTS[k].name}!`, true); }
     if (it.kind === 'res') { if (g.bagN() < g.cap()) this.gain(it.res, 1, 1); }
+  }
+  special(it, hero) {
+    const g = this.game, at = it.pos.clone().setY(1);
+    if (it.kind === 'lost') {
+      it.live = false; this.g.remove(it.mesh); this.found++; const n = this.def.tasks.find((t) => t.t === 'find')?.n || 0, Lo = LOST[this.look];
+      SFX.goal(); g.fx.flash(at, Lo.col, 1.6); g.fx.sparkle(at, 20, Lo.col, 3); g.ui.toast(`${Lo.icon} ${Lo.name} gefunden! (${this.found}/${n})`, this.found >= n); g.ui.runHud();
+    } else if (it.kind === 'cargo' || it.kind === 'gold') { if (!this.carrying) { this.pickUp(it); if (it.kind === 'gold' && !this.goldPick) { this.goldPick = 1; g.ui.toast('🌰 Ab zur Blaskanone – in den leuchtenden Kreis!'); } if (it.kind === 'cargo' && !this.cargoHint) { this.cargoHint = 1; g.ui.toast(`${CARGO[this.look].icon} Trag es ins Ziel – bei einem Treffer fällt es runter!`); } } }
+    else if (it.kind === 'chest') {
+      it.live = false; this.chestFound = true; const c = 15 * this.def.id + 40; g.state.coins += c; this.coinsEarned += c;
+      it.mesh.userData.lid.rotation.x = -1.9; it.mesh.userData.glow.material.opacity = 0.8;
+      SFX.goal(); g.fx.flash(at, '#ffe27a', 2); g.fx.sparkle(at, 26, '#ffe27a', 4); g.ui.toast(`🧰 Schatztruhe! +${c} Münzen`, true); g.ui.hud(); g.ui.runHud();
+      setTimeout(() => { if (it.mesh.parent) it.mesh.userData.glow.material.opacity = 0; }, 900);
+    }
   }
   end(reason) {
     if (this.ended) return; this.ended = true;
