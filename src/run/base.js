@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as M from './models.js';
 import { PROJECT_ORDER } from './data.js';
+import { makeXmasTree } from './xmas.js';
 import { nameTag, badge, makeSite, makeTradePost, makeSawmill, makeDock, makeQuestBoard, makeProject, makeBuildBoard } from './buildings.js';
 
 const EX = 17.5, EZ = 14.5; // Halbachsen der Insel
@@ -30,6 +31,7 @@ export const PROJ_POS = {
   research: { x: -12.6, z: 8.4, ry: Math.PI - 0.7, col: 1.7 },
 };
 const ISLET = { x: 26.2, z: -6, r: 3.6 };
+export const XMAS_POS = { x: 6.0, z: 8.4 }; // Weihnachtsbaum (nur während des Events)
 
 export class Base {
   constructor(scene) {
@@ -118,6 +120,10 @@ export class Base {
       const m = this.clickable(this.add(makeProject(id), P.x, 0, P.z, P.ry), 'build'); m.visible = false; this.projects[id] = m;
       if (P.col) this.colliders.push({ x: P.x, z: P.z, r: P.col, on: false, proj: id });
     }
+    // Weihnachtsbaum mit Adventskalender (sichtbar vom 1.12. bis 6.1.)
+    this.xtree = this.clickable(this.add(makeXmasTree(), XMAS_POS.x, 0, XMAS_POS.z, 0), 'xmas'); this.xtree.visible = false;
+    this.xcol = { x: XMAS_POS.x, z: XMAS_POS.z, r: 1.45, on: false }; this.colliders.push(this.xcol);
+    this.tag('xmas', 'Adventskalender', XMAS_POS.x, 4.6, XMAS_POS.z); this.tags.xmas.visible = false;
     // Nachbarinsel (wird mit der Brücke erreichbar)
     const isl = new THREE.Mesh(new THREE.CylinderGeometry(ISLET.r + 0.6, ISLET.r, 2.2, 28), [M.mat('#8a5a34'), M.mat('#6dbb46'), M.mat('#8a5a34')]); isl.position.set(ISLET.x, -1.08, ISLET.z); isl.receiveShadow = true; this.g.add(isl);
     for (let i = 0; i < 5; i++) { const a = i * 1.3, t = new THREE.Mesh(M.pineTreeGeo(i + 3), M.VC); t.position.set(ISLET.x + Math.cos(a) * 2.4, 0, ISLET.z + Math.sin(a) * 2.4); t.castShadow = true; this.g.add(t); this.colliders.push({ x: t.position.x, z: t.position.z, r: 0.5 }); }
@@ -127,6 +133,7 @@ export class Base {
     for (const s of Object.values(SPOTS)) if (Math.hypot(x - s.x, z - s.z) < m) return true;
     for (const s of Object.values(PROJ_POS)) if (Math.hypot(x - s.x, z - s.z) < m) return true;
     if (Math.abs(x - SPOTS.dock.x) < 1.6 && z < -9) return true;
+    if (Math.hypot(x - XMAS_POS.x, z - XMAS_POS.z) < m) return true;
     return false;
   }
   addForest() {
@@ -172,7 +179,8 @@ export class Base {
     sd.planks.forEach((p, i) => (p.visible = st.saw.lvl > 0 && planks > i * 4));
     sd.running = st.saw.lvl > 0 && (st.store.wood || 0) > 0;
   }
-  setBadges(quests, trade) { this.badges.quests.visible = quests > 0; this.badges.trade.visible = trade; }
+  setBadges(quests, trade, xmas = 0) { this.badges.quests.visible = quests > 0; this.badges.trade.visible = trade; this.badges.xmas.visible = this.xmasOn && xmas > 0; }
+  setXmas(on) { this.xmasOn = on; this.xtree.visible = on; this.tags.xmas.visible = on; this.xcol.on = on; if (!on) this.badges.xmas.visible = false; }
   setPile(stored) { const n = Math.min(this.pileLogs.length, Math.floor(stored / 8)); this.pileLogs.forEach((l, i) => (l.visible = i < n)); }
   pileTop(out = new THREE.Vector3()) { return out.set(SPOTS.store.x, 0.6 + Math.min(5, Math.floor(this.pileLogs.filter((l) => l.visible).length / 10)) * 0.28, SPOTS.store.z); }
   standDrop(out = new THREE.Vector3()) { return out.set(ZONES.sell.x + 1.1, 1.1, 4.3); }
@@ -204,6 +212,7 @@ export class Base {
     if (P.tower.userData.flag) P.tower.userData.flag.rotation.y = Math.sin(t * 3) * 0.4;
     if (P.harbor.userData.boat) { P.harbor.userData.boat.position.y = -0.55 + Math.sin(t * 1.3) * 0.06; P.harbor.userData.boat.rotation.z = Math.sin(t * 1.1) * 0.05; }
     if (P.research.userData.spin) { P.research.userData.spin.rotation.y = t * 1.5; P.research.userData.scope.rotation.z = Math.sin(t * 0.3) * 0.3; }
+    if (this.xmasOn) { const L = this.xtree.userData; L.lights.forEach((m, i) => (m.emissiveIntensity = 0.35 + 0.65 * (Math.sin(t * 3 + i * 1.7) > 0 ? 1 : 0.2))); L.star.rotation.y = t * 0.8; }
     for (const id in this.badges) { const b = this.badges[id]; if (b.visible) b.scale.setScalar(0.7 + Math.abs(Math.sin(t * 4)) * 0.12); }
     if (this.arrow.visible) { const z = this.arrowZone; this.arrow.position.set(z.x, 1.3 + Math.abs(Math.sin(t * 3.2)) * 0.6 + (z.r ? 0 : 1.5), z.z); this.arrow.rotation.y += dt * 2; }
   }

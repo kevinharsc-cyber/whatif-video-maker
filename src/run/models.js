@@ -229,8 +229,8 @@ export function makePad(lines, bg, size = 4) {
 
 // ---------------------------------------------------------------- Held
 export function makeHero() {
-  const skin = mat('#f3c39a', { roughness: 0.6 }), shirt = mat('#2fa39a', { roughness: 0.8 }), pants = mat('#c9a36a', { roughness: 0.85 }), boot = mat('#5a3a22', { roughness: 0.7 });
-  const hatM = mat('#d9b071', { roughness: 0.8 }), band = mat('#6b3e1f'), hair = mat('#6b3a1e', { roughness: 0.7 }), packM = mat('#d9772f', { roughness: 0.75 }), strap = mat('#7a4a22');
+  const skin = mat('#f3c39a', { roughness: 0.6 }), shirt = mat('#2fa39a', { roughness: 0.8 }).clone(), pants = mat('#c9a36a', { roughness: 0.85 }).clone(), boot = mat('#5a3a22', { roughness: 0.7 });
+  const hatM = mat('#d9b071', { roughness: 0.8 }), band = mat('#6b3e1f').clone(), hair = mat('#6b3a1e', { roughness: 0.7 }), packM = mat('#d9772f', { roughness: 0.75 }), strap = mat('#7a4a22');
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const add = (geo, m, x, y, z, parent = body) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
   // Beine
@@ -258,6 +258,20 @@ export function makeHero() {
   add(new THREE.CylinderGeometry(0.2, 0.24, 0.2, 22), hatM, 0, 0.11, 0, hat);
   add(new THREE.SphereGeometry(0.2, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), hatM, 0, 0.2, 0, hat).scale.set(1, 0.35, 1);
   add(new THREE.CylinderGeometry(0.243, 0.243, 0.06, 22), band, 0, 0.04, 0, hat);
+  // Weihnachts-Outfits (nur sichtbar, wenn ausgewählt)
+  const santaHat = new THREE.Group(); santaHat.position.set(0, 0.17, -0.02); santaHat.rotation.x = -0.18; santaHat.visible = false; head.add(santaHat);
+  const red = mat('#d42a2a', { roughness: 0.75 }), white = mat('#f6f6f2', { roughness: 0.95 });
+  const sc = add(new THREE.ConeGeometry(0.235, 0.46, 20), red, 0, 0.24, 0, santaHat); sc.rotation.x = -0.35; sc.position.z = -0.05;
+  add(new THREE.TorusGeometry(0.235, 0.06, 8, 22), white, 0, 0.02, 0, santaHat).rotation.x = Math.PI / 2;
+  add(new THREE.SphereGeometry(0.075, 10, 8), white, 0, 0.42, -0.17, santaHat);
+  const beard = new THREE.Group(); beard.visible = false; head.add(beard);
+  add(new THREE.SphereGeometry(0.2, 14, 10), white, 0, -0.16, 0.1, beard).scale.set(1.05, 0.95, 0.65);
+  add(new THREE.CapsuleGeometry(0.035, 0.12, 4, 8), white, 0.05, -0.065, 0.225, beard).rotation.z = 1.25;
+  add(new THREE.CapsuleGeometry(0.035, 0.12, 4, 8), white, -0.05, -0.065, 0.225, beard).rotation.z = -1.25;
+  const elfHat = new THREE.Group(); elfHat.position.set(0, 0.17, -0.02); elfHat.rotation.x = -0.25; elfHat.visible = false; head.add(elfHat);
+  const ec = add(new THREE.ConeGeometry(0.235, 0.62, 20), mat('#2e9a4a', { roughness: 0.8 }), 0, 0.31, -0.06, elfHat); ec.rotation.x = -0.45;
+  add(new THREE.TorusGeometry(0.235, 0.05, 8, 22), red, 0, 0.02, 0, elfHat).rotation.x = Math.PI / 2;
+  add(new THREE.SphereGeometry(0.06, 10, 8), mat('#ffd23a', { metalness: 0.7, roughness: 0.3 }), 0, 0.55, -0.32, elfHat);
   // Arme
   const arm = (s) => { const p = new THREE.Group(); p.position.set(0.27 * s, 0.45, 0); torso.add(p); add(new THREE.SphereGeometry(0.085, 10, 8), shirt, 0, 0, 0, p); add(new THREE.CapsuleGeometry(0.066, 0.26, 4, 10), skin, 0, -0.2, 0, p); add(new THREE.SphereGeometry(0.075, 10, 8), skin, 0, -0.39, 0, p); return p; };
   const armL = arm(1), armR = arm(-1);
@@ -282,7 +296,7 @@ export function makeHero() {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 48), new THREE.MeshBasicMaterial({ color: '#7fe6ff', transparent: true, opacity: 0.28, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; root.add(ring);
   // Schatten-Kreis (weich, immer sichtbar)
-  return { root, body, torso, head, armL, armR, legL, legR, axe, axeHeadM, pack, stack, stackLogs, ring, hat, eyes: [eyeL, eyeR] };
+  return { root, body, torso, head, armL, armR, legL, legR, axe, axeHeadM, pack, stack, stackLogs, ring, hat, eyes: [eyeL, eyeR], mats: { shirt, pants, band }, santaHat, elfHat, beard };
 }
 
 // ---------------------------------------------------------------- Basis-Gebäude

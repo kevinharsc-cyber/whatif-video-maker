@@ -26,6 +26,9 @@ export function newState() {
     projects: {}, // { bridge: true }
     quests: { day: '', week: '', daily: [], weekly: [] },
     book: { animals: {}, fish: {}, res: {}, artifacts: {}, claimed: {} },
+    // Weihnachts-Event & Outfits
+    xmas: { year: 0, doors: {} }, // doors[n] = { p, done, claimed }
+    skin: 'explorer', skins: { explorer: true },
     lastSeen: Date.now(),
   };
 }
@@ -45,7 +48,7 @@ export function migrate(s) {
   }
   return n;
 }
-const DEF_SET = { sound: true, music: true, quality: 'high', sens: 1 };
+const DEF_SET = { sound: true, music: true, quality: 'high', sens: 1, ctrl: { joy: null, jump: null, size: 1 } }; // ctrl: Positionen als Anteil des Bildschirms (null = Standard)
 export const SaveSystem = {
   has() { try { return !!localStorage.getItem(KEY); } catch { return false; } },
   load() {

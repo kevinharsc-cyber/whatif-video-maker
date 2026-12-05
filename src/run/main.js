@@ -12,11 +12,13 @@ import { SaveSystem, newState } from './save.js';
 import { SFX, setSound, unlockAudio } from './audio.js';
 import { Music } from './music.js';
 import { UPGRADES, LEVELS, WOOD_PRICE, COIN_VALUE, BASE_SPEED, RES, ANIMALS, FISH, ARTIFACTS, MEDALS, TROPHIES, TRADE, SAWMILL, DOCK, FISH_UP, PROJECTS, medalFor, xpLevel, sectionOf, fmt } from './data.js';
+import { ensureXmas, xmasActive, trackXmas, xmasAlerts, openDoor, DOORS, SKINS, SKIN_ORDER, rewardText, Snow } from './xmas.js';
+import { CtrlEditor } from './ctrledit.js';
 import { ensureQuests, trackQuest, claimable, questDef, tickEconomy, offlineProgress, priceMult, xpMult, bookProgress, fishParams, rollFish, fishPrice } from './meta.js';
 
 const wrap = (d) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 const TUT = [
-  'Lauf mit dem <b>Joystick</b> (unten links) zum grünen Feld <b>IN DEN WALD</b> 🌲<br><small>Am PC: WASD / Pfeiltasten</small>',
+  'Lauf mit dem <b>Joystick</b> zum grünen Feld <b>IN DEN WALD</b> 🌲<br><small>Am PC: WASD / Pfeiltasten</small>',
   'Bring dein Holz zum <b>VERKAUFEN</b>-Feld 🪵 → 🪙',
   'Kauf dir in der <b>WERKSTATT</b> ein Upgrade 🎒',
   'Stark! Tipp Gebäude an, um sie zu öffnen. Ab in den nächsten Run 🌲',
@@ -83,7 +85,7 @@ class Game {
     this.state = SaveSystem.load() || newState(); ensureQuests(this.state);
     this.base = new Base(this.scene); this.base.sync(this.state);
     this.hero = new Hero(this.scene); this.hero.onStep = () => SFX.step(); this.hero.onLand = () => { SFX.land(); this.fx.dustPuff(this.hero.pos.clone(), 5, 0.8); };
-    this.fx = new FX(this.scene);
+    this.fx = new FX(this.scene); this.snow = new Snow(this.scene);
     this.fishing = new Fishing(this);
     this.input = new Input(this.canvas, $('joy'), $('knob'));
     this.input.onFirst = () => { unlockAudio(); this.kickMusic(); };
@@ -91,6 +93,7 @@ class Game {
     this.camPos = new THREE.Vector3(0, 12, -12); this.camLook = new THREE.Vector3(); this.shakeAmt = 0; this.camYaw = 0;
     this.mode = 'title'; this.paused = false; this.t = 0; this.zoneIn = {}; this.sellT = 0; this.saveT = 0; this.ecoT = 0; this.vel = new THREE.Vector3();
     this.ray = new THREE.Raycaster();
+    this.ctrlEdit = new CtrlEditor(this);
     this.bindUI(); this.applySettings();
     window.addEventListener('resize', () => this.resize()); this.resize();
     this.toTitle();
@@ -136,7 +139,14 @@ class Game {
   track(ev, n = 1) {
     const done = trackQuest(this.state, ev, n);
     for (const d of done) { this.ui.toast(`📜 Auftrag erledigt: ${d.txt}`, true); SFX.level(); }
-    if (done.length) this.base.setBadges(claimable(this.state), this.state.trade.bank >= 50);
+    const xd = trackXmas(this.state, ev, n, this.now());
+    for (const k of xd) { this.ui.toast(`🎄 Türchen ${k} geschafft – Belohnung am Weihnachtsbaum abholen!`, true); SFX.level(); }
+    if (done.length || xd.length) this.badges();
+  }
+  now() { return this.fakeNow || new Date(); } // Datum (für Tests überschreibbar)
+  refreshXmas() {
+    const on = xmasActive(this.now()); ensureXmas(this.state, this.now());
+    this.base.setXmas(on); this.snow.visible = on && this.mode !== 'run'; this.ui.show('sbXmas', on); this.badges();
   }
   discover(cat, key) {
     const b = this.state.book[cat]; if (!b || b[key]) return; b[key] = true;
@@ -150,9 +160,9 @@ class Game {
     this.ui.show('title'); $('tContinue').textContent = SaveSystem.has() ? 'WEITERSPIELEN' : 'SPIEL STARTEN'; this.ui.show('tNew', SaveSystem.has());
     this.input.visibleJoy = false; this.input.showJoy = false;
     this.base.visible = true; this.base.sync(this.state); this.hero.place(SPAWN.x, SPAWN.z, Math.PI); this.hero.showRing(false); this.heroLook();
-    this.setLook('valley'); this.camYaw = 0; Music.setMode('base');
+    this.setLook('valley'); this.camYaw = 0; Music.setMode('base'); this.refreshXmas();
   }
-  heroLook() { this.hero.magnetBonus = this.state.projects.research ? 0.5 : 0; this.hero.setUpgrades(this.state.up); this.hero.setWood(this.bagN(), this.cap()); }
+  heroLook() { this.hero.setSkin(this.state.skins[this.state.skin] ? this.state.skin : 'explorer'); this.hero.magnetBonus = this.state.projects.research ? 0.5 : 0; this.hero.setUpgrades(this.state.up); this.hero.setWood(this.bagN(), this.cap()); }
   toBase(from) {
     this.endLevel(); this.mode = 'base'; this.paused = false; ensureQuests(this.state);
     ['title', 'runHud', 'results', 'levelIntro', 'pause', 'btnJump', 'bossBar'].forEach((id) => this.ui.show(id, false));
@@ -162,10 +172,10 @@ class Game {
     this.zoneIn = { run: from === 'run' }; this.vel.set(0, 0, 0);
     this.hero.showRing(false); this.heroLook();
     $('lvlChip').textContent = '⛺ Lager';
-    Music.setMode('base'); this.updateTut(); this.ui.hud(); this.snapCam(); this.badges();
+    Music.setMode('base'); this.updateTut(); this.ui.hud(); this.snapCam(); this.refreshXmas();
     if (from === 'title') { const r = offlineProgress(this.state); if (r) { this.ui.offline(r); this.base.sync(this.state); } this.save(); }
   }
-  badges() { this.base.setBadges(claimable(this.state), this.state.trade.bank >= 50); }
+  badges() { const x = xmasAlerts(this.state, this.now()); this.base.setBadges(claimable(this.state), this.state.trade.bank >= 50, x); $('sbXmas').classList.toggle('ping', x > 0); }
   updateTut() {
     const s = this.state;
     if (s.tut < TUT.length) { this.ui.setHint(TUT[s.tut]); this.base.pointArrow(TUT_ZONE[s.tut]); }
@@ -182,7 +192,7 @@ class Game {
     const def = LEVELS.find((l) => l.id === id);
     this.mode = 'run'; this.paused = false; this.input.showJoy = true; this.input.visibleJoy = true; this.input.reset();
     if (this.state.tut === 0 || this.state.tut === 3) this.state.tut = this.state.tut === 0 ? 1 : 4;
-    this.base.visible = false; this.base.pointArrow(null); this.ui.setHint(null);
+    this.base.visible = false; this.base.pointArrow(null); this.ui.setHint(null); this.snow.visible = false;
     this.state.stats.runs++;
     this.setLook(def.sec);
     this.level = new Level(this.scene, this, def, id * 1000 + this.state.stats.runs);
@@ -240,6 +250,7 @@ class Game {
       if (!o || !o.visible) continue;
       const id = o.userData.click; SFX.click();
       if (id === 'upgrade') { this.ui.renderUpgrades(); this.ui.show('upSheet'); }
+      else if (id === 'xmas') this.ui.open('xmas');
       else if (id === 'sell') { this.ui.toast('Stell dich aufs VERKAUFEN-Feld – dann wird dein Holz verkauft 🪵'); this.base.pointArrow('sell'); }
       else this.ui.open(id);
       return;
@@ -420,7 +431,7 @@ class Game {
         if (pe) { pe.t += dt; if ((!this.fx.flyers.length && !this.level.nodes.some((n) => n.state === 'fall')) && pe.t > (pe.reason === 'hearts' ? 1.4 : 0.2) || pe.t > 4) this.finishRun(pe.reason); }
       }
       if (this.mode === 'title') this.hero.speed = 0;
-      if (this.mode === 'base' || this.mode === 'title') this.base.update(dt, t);
+      if (this.mode === 'base' || this.mode === 'title') { this.base.update(dt, t); this.snow.update(dt, t, this.hero.pos); }
       h.update(dt, t); this.fx.update(dt);
     }
     const tp = new THREE.Vector3(), tl = new THREE.Vector3(); this.camTarget(tp, tl);
@@ -444,8 +455,31 @@ class Game {
     if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); });
     $('sMusic').textContent = s.music ? 'AN' : 'AUS'; $('sSound').textContent = s.sound ? 'AN' : 'AUS'; $('sQual').textContent = low ? 'SCHNELL' : 'SCHÖN';
+    $('sSkin').textContent = `${SKINS[this.state.skin]?.icon || '🤠'} ${(SKINS[this.state.skin] || SKINS.explorer).name.toUpperCase()}`;
+    this.input.setLayout(s.ctrl); this.placeJump();
     SaveSystem.saveSettings(s); this.resize();
   }
+  // Sprung-Knopf an die gespeicherte Stelle setzen (null = Standard rechts unten)
+  placeJump() {
+    const c = this.settings.ctrl || {}, b = $('btnJump').style, sz = Math.round(84 * (c.size || 1));
+    b.width = b.height = `${sz}px`; b.fontSize = `${Math.round(34 * (c.size || 1))}px`;
+    if (c.jump) { b.left = `${c.jump.x * 100}%`; b.top = `${c.jump.y * 100}%`; b.right = b.bottom = 'auto'; b.margin = `${-sz / 2}px 0 0 ${-sz / 2}px`; }
+    else { b.left = b.top = b.right = b.bottom = b.margin = ''; }
+  }
+  // ------------------------------------------------------------ Weihnachts-Event & Outfits
+  xmasOpen(n) {
+    n = +n; if (!openDoor(this.state, n, this.now())) return;
+    SFX.buy(); this.ui.xsel = n; this.ui.toast(`🎄 Türchen ${n}: ${DOORS[n - 1].txt}`, true); this.badges(); this.save(); this.ui.refreshSheet();
+  }
+  xmasClaim(n) {
+    n = +n; const s = this.state, d = s.xmas.doors[n], def = DOORS[n - 1]; if (!d || !d.done || d.claimed) return;
+    d.claimed = true; const r = def.reward; s.coins += r.coins || 0; s.crystals += r.crystals || 0;
+    if (r.skin) { s.skins[r.skin] = true; s.skin = r.skin; this.heroLook(); this.celebrate({ x: this.hero.pos.x, z: this.hero.pos.z }); this.applySettings(); }
+    SFX.cash(); this.ui.coinFly(innerWidth / 2, innerHeight * 0.6, 10); this.ui.toast(`🎁 ${rewardText(r)}${r.skin ? ' – jetzt angezogen!' : ''}`, true);
+    this.badges(); this.save(); this.ui.hud(); this.ui.refreshSheet();
+  }
+  wearSkin(id) { if (!this.state.skins[id]) return; this.state.skin = id; this.heroLook(); SFX.click(); this.save(); this.applySettings(); this.ui.refreshSheet(); }
+  nextSkin() { const own = SKIN_ORDER.filter((k) => this.state.skins[k]); const i = own.indexOf(this.state.skin); this.wearSkin(own[(i + 1) % own.length]); }
   // ------------------------------------------------------------ Knöpfe
   bindUI() {
     const on = (id, fn) => ($(id).onclick = (e) => { e.stopPropagation(); unlockAudio(); this.musicReady = true; this.kickMusic(); fn(); });
@@ -462,13 +496,15 @@ class Game {
     on('sQual', () => { this.settings.quality = this.settings.quality === 'low' ? 'high' : 'low'; this.applySettings(); SFX.click(); });
     on('sDel', () => { SFX.click(); this.confirm('Spielstand löschen?', 'Alles wird zurückgesetzt.', () => { SaveSystem.clear(); this.state = newState(); ensureQuests(this.state); this.ui.show('settings', false); this.toTitle(); }); });
     on('sClose', () => { SFX.click(); this.ui.show('settings', false); });
+    on('sCtrl', () => { SFX.click(); this.ui.show('settings', false); this.ctrlEdit.open(); });
+    on('sSkin', () => { this.nextSkin(); if (Object.keys(this.state.skins).length < 2) this.ui.toast('Weitere Outfits gibt es im Adventskalender 🎄'); });
     on('upX', () => { SFX.click(); this.ui.show('upSheet', false); });
     on('lvX', () => { SFX.click(); this.ui.show('lvSheet', false); });
     on('bX', () => { SFX.click(); this.ui.close(); });
     on('offOk', () => { SFX.click(); this.ui.show('offline', false); });
     on('fishX', () => { SFX.click(); this.fishing.close(); });
     on('fishBtn', () => this.fishing.press());
-    for (const [id, sheet] of [['sbQuests', 'quests'], ['sbBook', 'book'], ['sbBuild', 'build'], ['sbStore', 'store']]) on(id, () => { SFX.click(); this.ui.open(sheet); });
+    for (const [id, sheet] of [['sbXmas', 'xmas'], ['sbQuests', 'quests'], ['sbBook', 'book'], ['sbBuild', 'build'], ['sbStore', 'store']]) on(id, () => { SFX.click(); this.ui.open(sheet); });
     $('btnJump').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.input.pressJump(); });
     on('btnJump', () => {});
     on('resBtn', () => { SFX.click(); $('fade').classList.add('on'); setTimeout(() => { this.toBase('run'); $('fade').classList.remove('on'); }, 380); });

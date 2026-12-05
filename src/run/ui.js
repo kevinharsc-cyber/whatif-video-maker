@@ -2,6 +2,7 @@
 // Ergebnis, Toasts, fliegende Münzen und ein Bottom-Sheet für jedes Gebäude der Basis.
 import { UPGRADES, UP_ORDER, LEVELS, SECTIONS, sectionOf, taskText, fmt, fmtTime, axeTier, RES, RES_ORDER, MEDALS, medalFor, xpLevel, xpForLevel, TRADE, SAWMILL, DOCK, FISH, FISH_UP, PROJECTS, PROJECT_ORDER, QUEST_POOL, TROPHIES, WOOD_PRICE } from './data.js';
 import { questDef, tradeRate, tradeCap, sawSec, goodsSec, BOOK, bookHas, bookProgress, fishPrice, priceMult } from './meta.js';
+import { DOORS, DOOR_LAYOUT, SKINS, SKIN_ORDER, xmasActive, xmasDay, doorState, rewardText } from './xmas.js';
 
 export const $ = (id) => document.getElementById(id);
 const need = (n) => Object.entries(n).map(([k, v]) => (k === 'coins' ? `<span class="ci"></span> ${fmt(v)}` : `${RES[k].icon} ${v}`)).join('  ');
@@ -138,6 +139,8 @@ export class UI {
       sell: (k) => g.sellStore(k || null), stash: () => g.stashBag(true), buildTrade: () => g.buildTrade(), collectTrade: () => g.collectTrade(),
       buildSaw: () => g.buildSaw(), feedSaw: () => g.feedSaw(), buildDock: () => g.buildDock(), fish: () => g.fishing.open(), sellFish: (k) => g.sellFish(k || null),
       fishUp: (id) => g.buyFishUp(id), claim: (id) => g.claimQuest(id), book: (c) => g.claimBook(c), project: (id) => g.buildProject(id), tab: (t) => { this.tab = t; this.refreshSheet(); },
+      xdoor: (n) => { n = +n; const st = doorState(g.state, n, g.now()); if (st === 'ready') g.xmasOpen(n); else { this.xsel = n; this.refreshSheet(); if (st === 'locked') g.ui.toast(`🔒 Türchen ${n} öffnet am ${n}. Dezember`); } },
+      xclaim: (n) => g.xmasClaim(n), wear: (id) => g.wearSkin(id),
     };
     $('bBody').querySelectorAll('[data-act]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [k, a] = b.dataset.act.split(':'); A[k] && A[k](a); }));
   }
@@ -206,6 +209,27 @@ export class UI {
       const needs = Object.entries(p.need).map(([k, v]) => { const have = k === 'coins' ? s.coins : (s.store[k] || 0) + (s.bag[k] || 0); return `<span class="${have >= v ? 'have' : 'miss'}">${k === 'coins' ? '<span class="ci"></span>' : RES[k].icon} ${fmt(Math.min(have, v))}/${fmt(v)}</span>`; }).join(' ');
       return `<div class="row proj ${built ? 'built' : ''}"><span class="ic">${p.icon}</span><div class="nm">${p.name}<small>${p.desc}</small>${built ? '' : `<small class="needs">${needs}</small>`}</div>${built ? '<div class="ok">✓</div>' : `<button class="${can ? 'green' : 'dim'} sm" data-act="project:${id}">BAUEN</button>`}</div>`;
     }).join(''));
+  }
+  render_xmas() {
+    const g = this.g, s = g.state, d = g.now();
+    if (!xmasActive(d)) return this.sheet('🎄 Adventskalender', '<p class="note">Der Adventskalender ist vom 1. Dezember bis 6. Januar da. Bis bald! ☃️</p>');
+    const day = xmasDay(d), done = Object.values(s.xmas.doors).filter((x) => x.claimed).length;
+    if (!this.xsel || this.xsel > 24) { const act = DOOR_LAYOUT.find((n) => ['done', 'ready', 'open'].includes(doorState(s, n, d))); this.xsel = act || Math.max(1, day); }
+    const cal = `<div class="xcal">${DOOR_LAYOUT.map((n) => { const st = doorState(s, n, d), x = s.xmas.doors[n], def = DOORS[n - 1];
+      const ic = st === 'claimed' ? '✓' : st === 'done' ? '🎁' : st === 'open' ? `${Math.floor((x.p / def.n) * 100)}%` : n;
+      return `<button class="xd ${st} ${n === this.xsel ? 'sel' : ''}" data-act="xdoor:${n}">${ic}${st === 'locked' || st === 'ready' ? '' : `<small>${n}</small>`}</button>`; }).join('')}</div>`;
+    const n = this.xsel, st = doorState(s, n, d), def = DOORS[n - 1], x = s.xmas.doors[n];
+    let det = `<div class="xdet"><div class="qt">Türchen ${n}${st === 'locked' ? ' 🔒' : ''}<small>Belohnung: ${rewardText(def.reward)}</small></div>`;
+    if (st === 'locked') det += `<p class="note">Öffnet am ${n}. Dezember.</p>`;
+    else if (st === 'ready') det += `<button class="wide gold" data-act="xdoor:${n}">🎄 TÜRCHEN ÖFFNEN</button>`;
+    else {
+      det += `<div class="note">${def.txt}</div><div class="qbar"><i style="width:${(x.p / def.n) * 100}%"></i><span>${fmt(x.p)}/${fmt(def.n)}</span></div>`;
+      det += st === 'claimed' ? '<div class="ok">✓ abgeholt</div>' : st === 'done' ? `<button class="wide gold" data-act="xclaim:${n}">🎁 BELOHNUNG ABHOLEN</button>` : '<p class="note">Zählt ab jetzt – spiel einfach weiter!</p>';
+    }
+    det += '</div>';
+    const skins = `<h3>Kleiderschrank</h3><div class="skins">${SKIN_ORDER.map((k) => { const sk = SKINS[k], own = s.skins[k], on = s.skin === k;
+      return `<div class="${own ? '' : 'lock'} ${on ? 'on' : ''}"><b>${sk.icon}</b>${sk.name}<small>${own ? (on ? 'angezogen' : sk.desc) : `Türchen ${sk.door}`}</small>${own && !on ? `<button class="gold sm" data-act="wear:${k}">ANZIEHEN</button>` : ''}</div>`; }).join('')}</div>`;
+    this.sheet(`🎄 Adventskalender <small>${done}/24</small>`, `<p class="note">Jeden Tag ein neues Türchen mit einer Aufgabe. Verpasste Türchen kannst du bis zum 6. Januar nachholen. An <b>Tür 12</b> und <b>Tür 24</b> warten neue Outfits!</p>${cal}${det}${skins}`);
   }
   live() { // nur Zahlen aktualisieren (Knöpfe bleiben stabil antippbar)
     const s = this.g.state;
