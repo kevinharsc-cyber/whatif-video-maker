@@ -142,7 +142,7 @@ export class Animal {
   // ----- Fuchs: läuft neben dir her, klaut Münzen, flieht – fang ihn, dann bekommst du sie zurück
   fox(dt, t, hero, d) {
     const L = this.L, hs = Math.max(hero.speed, 2);
-    if (this.state === 'hide') { this.root.visible = d < 20; if (d < 9 && hero.pos.z > this.pos.z - 6) { this.set('approach'); SFX.yip(); } }
+    if (this.state === 'hide') { this.root.visible = d < 24; if (Math.abs(hero.pos.z - this.pos.z) < 6 && !hero.down) { this.set('approach'); SFX.yip(); } }
     else if (this.state === 'approach' || this.state === 'alongside') {
       const tx = hero.pos.x + this.side * 1.3, tz = hero.pos.z + 0.3; const dd = Math.hypot(tx - this.pos.x, tz - this.pos.z);
       this.face(tx, tz, dt * 8); this.dir.set(tx - this.pos.x, 0, tz - this.pos.z).normalize(); this.moveDir(Math.min(dd * 4, hs + 3), dt);

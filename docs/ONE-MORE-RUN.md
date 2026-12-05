@@ -1,109 +1,111 @@
-# ONE MORE RUN – THE LOST WORLD · Prototyp Phase 1
+# ONE MORE RUN – THE LOST WORLD · Update 2.0
 
 3D-Mobile-Spiel (Hochformat, mit einer Hand spielbar). Es nutzt **Three.js im Browser** und läuft dadurch auf jedem Smartphone ohne App Store. Man kann es auch als Home-Bildschirm-App ablegen.
 
-Alle Modelle, Sounds und die Musik werden im Code erzeugt. Es gibt also keine fremden Assets und keine bekannten Songs.
+Alle Modelle, Sounds und die Musik werden im Code erzeugt. Es gibt keine fremden Assets und keine bekannten Songs.
 
 ## Ordnerstruktur
 
 ```
-run.html                 Seite + komplette Oberfläche (HUD, Menüs, Dialoge, CSS)
-public/run-icon-180.png  App-Icon für den Home-Bildschirm
+run.html                 Seite + komplette Oberfläche (HUD, Menüs, Bottom-Sheets, Angel-Fenster, CSS)
 src/run/
-  main.js    Spielablauf: Titel → Lager → Run → Ergebnis → Lager; Verkaufen, Upgrades, Tutorial, Kamera, Licht
-  data.js    ALLE Werte zentral: Upgrades (Preise/Stufen), Baumarten, die 5 Level, Holzpreis
-  level.js   ein Run im Wald: Level-Aufbau aus den Daten, Laufen/Lenken, Fällen, Einsammeln, Magnet, Hindernisse, Ziel
-  base.js    die Heimatbasis (Stufe 1): Insel, Zelt, Lagerfeuer, Holz-Ankauf, Werkstatt, Tor, Holzlager, Bodenfelder
-  hero.js    der Entdecker: Animationen (Laufen, Axt-Schwung, Stolpern, Jubeln) + sichtbare Upgrades
-  models.js  alle 3D-Modelle prozedural (Bäume, Felsen, Dornen, Münzen, Kristalle, Held, Gebäude)
-  fx.js      Partikel (Späne, Blätter, Staub, Funkeln) + fliegende Gegenstände
-  input.js   Ein-Finger-Steuerung (halten = laufen, ziehen = lenken; im Lager schwebender Joystick)
-  ui.js      HUD, Werkstatt, Level-Auswahl, Ergebnis, Meldungen, fliegende Münzen
-  save.js    Spielstand + Einstellungen im Gerät (localStorage)
-  audio.js   Soundeffekte (WebAudio)
-  music.js   eigene Musik: ruhig im Lager, treibend im Run
+  main.js       Spielablauf (Titel → Basis → Run → Ergebnis), Kamera, Licht/Abschnitts-Look, Wirtschaft, Angel-Minispiel
+  data.js       ALLE Werte zentral: Rohstoffe, Upgrades, 30 Level, Medaillenzeiten, Tiere, Fische, Gebäude, Aufträge
+  level.js      ein Run: Korridor- oder Boss-Arena-Aufbau, Joystick-Bewegung, Fällen/Abbauen, Herzen, Einsammeln, Ziel
+  hazards.js    Gefahren: Schlamm, Fluss + Treibholz, einstürzende Brücken/Plattformen, Sprung-Lücken, Felslawine, Mauern, Fallen, Energiefelder
+  creatures.js  Tiere: Bär (Honigbaum), Wildschwein, Fuchs (Münzdieb), Hase, Vogel
+  boss.js       Bosse: Eichhörnchen-König, Keilerkönig, Waldwächter
+  props.js      Modelle für Bäume/Erze/Kristalle/Pflanzen/Ruinen, Beute-Teile, Herzen, Artefakte
+  buildings.js  Gebäude: Handelsposten (5 Stufen), Sägewerk mit Förderband, Angelplatz, Auftragsbrett, 6 Bauprojekte
+  base.js       die Insel (größer als in Phase 1), Gebäude-Plätze, anklickbare Gebäude, Kollision
+  meta.js       Aufträge (täglich/wöchentlich), passives Einkommen, Sägewerk, Offline-Fortschritt, Sammelbuch, Angel-Werte
+  hero.js       der Entdecker: Laufen, Sprinten, Drehen (Kurvenneigung), Abbremsen, Greifen, Fällen, Springen, Treffer, Hinfallen
+  models.js     3D-Grundmodelle (Bäume, Felsen, Münze mit „M“, facettierte Kristalle, Held, Stand, Werkbank …)
+  input.js      virtueller Joystick (unten links), Sprung, Antippen; am PC WASD/Pfeile + Leertaste
+  ui.js         HUD, Run-HUD (Zeit/Medaille, Herzen, Aufgaben, Boss-Balken), Level-Auswahl, Ergebnis, Gebäude-Menüs
+  save.js       Spielstand (Version 2, alte Stände werden übernommen) + Einstellungen
+  fx.js / audio.js / music.js   Effekte, Soundeffekte, Musik
 ```
 
-## Starten (am PC)
+## Starten
 
 ```
 npm install
-npm run dev
+npm run dev        → http://localhost:5173/run.html
 ```
 
-Dann `http://localhost:5173/run.html` öffnen. Am PC steuerst du mit **W / Pfeil hoch** (laufen) und **A/D** (lenken). Mausziehen funktioniert wie der Finger.
+Online: `https://kevinharsc-cyber.github.io/whatif-video-maker/run.html` (nach dem Merge).
+Mit `?test` am Ende der Adresse ist das Spiel für automatische Tests als `window.__game` erreichbar.
 
-## Auf dem Smartphone
+## Steuerung
 
-- Online: `https://kevinharsc-cyber.github.io/whatif-video-maker/run.html`
-- Als App: Safari → Teilen → „Zum Home-Bildschirm“.
+- **Joystick unten links:** in jede Richtung laufen (relativ zur Kamera). Der Held dreht sich natürlich um und läuft dann vorwärts – kein Rückwärts-„Moonwalk“. Beim Umdrehen wird er kurz langsamer.
+- **Joystick ganz ausgelenkt halten** → nach 0,8 s Sprint (+20 %).
+- **⤴️-Knopf rechts unten** (PC: Leertaste) → springen. Damit kommt man über Lücken, umgestürzte Stämme und die Druckwelle des Keilerkönigs.
+- **Gebäude antippen** → Menü öffnet sich. Seitenknöpfe 📜 📖 🏗️ 📦 öffnen Aufträge, Sammelbuch, Bauprojekte, Lager.
+- Kamera: erhöht hinter dem Helden, folgt weich und dreht leicht mit, wenn er nach vorn läuft.
+- Animationen: Laufen, Sprinten, Drehen mit Kurvenneigung, Abbremsen, Greifen (Einsammeln), Axt-Schwung, Springen + Landen, Treffer-Stolpern, Hinfallen, Jubeln.
 
-## Was in Phase 1 funktioniert
+## Level (30 Stück)
 
-**Der komplette Spielkreislauf:** Run → Holz sammeln → verkaufen → Upgrade kaufen → nächster Run.
+| Abschnitt | Level | Neu | Boss |
+|---|---|---|---|
+| 🌿 Green Valley | 1–9 | Bäume, Steine, Dornen, Füchse, Bär am Honigbaum | 10: Eichhörnchen-König |
+| 🌊 Riverlands | 11–19 | Hartholz, Stein, Kupfer, Heilpflanzen, Flusskristalle; Strömung, Treibholz, Schlamm, einstürzende Brücken, Felslawinen; Wildschwein | 20: Keilerkönig |
+| 🔮 Ancient Forest | 21–29 | Uraltholz, Magiekristalle, alte Bauteile, Metall, Artefakte; gleitende Mauern, Stachelfallen, Plattformen, Energiefelder, Sprung-Lücken | 30: Waldwächter |
 
-**Steuerung:**
-- Im Run: Finger halten = laufen, loslassen = bremsen, nach links/rechts ziehen = lenken.
-- Im Lager: Finger ziehen = laufen.
-- Aktionen laufen automatisch, wenn du auf ein Feld läufst.
+- Level werden nacheinander freigeschaltet. Wer Level 1–9 eines Abschnitts schafft, schaltet den Boss frei. Der Boss schaltet den nächsten Abschnitt frei.
+- **Zeit:** Gold/Silber/Bronze-Zeiten geben Bonus-Münzen (+50/30/15 % der Level-Belohnung) und Erfahrung. Zu langsam sein ist **kein** Scheitern.
+- **Countdown-Level** (7, 17, 27): Nur hier endet der Run, wenn die Zeit abläuft. Der Himmel färbt sich dabei langsam zum Sonnenuntergang.
+- Jeder Abschnitt hat einen eigenen Look (Himmel, Nebel, Bodenfarben, Bäume).
 
-**Fällen:**
-- Läufst du an einen Baum, schlägt der Entdecker automatisch zu. Über dem Baum siehst du einen Lebensbalken.
-- Der Baum fällt um und zerfällt in Holz. Das Holz fliegt sichtbar in den Rucksack, solange Platz ist. Der Holzstapel auf dem Rucksack wächst dabei mit.
-- Ist der Rucksack voll, gibt es eine Meldung und das Holz bleibt liegen.
+## Herzen & Tiere
 
-**Bäume:**
-- Laubbaum: 3 Leben, 5 Holz
-- Tanne: 6 Leben, 8 Holz
-- Baumriese: 16 Leben, 20 Holz, braucht eine Axt ab Stufe 3
+- 3 Herzen. Nach einem Treffer ist man kurz unverwundbar (blinkt). Das Upgrade **Schutz** verlängert das.
+- Bei einem Treffer fallen bis zu 3 Teile aus dem Rucksack. Man kann sie wieder aufsammeln.
+- 0 Herzen → Run vorbei. **Rohstoffe behält man, die Level-Belohnung gibt es nicht.**
+- Rote Herzen im Level heilen (bei vollen Herzen gibt es 20 Münzen).
+- **Bär:** bewacht einen Honigbaum. Ausrufezeichen + Knurren → richtet sich auf + brüllt (rote Linie zeigt die Richtung) → stürmt los. Danach kurz erschöpft. Fällt man den Honigbaum, gibt es Honig (+30 Münzen).
+- **Wildschwein:** scharrt mit dem Huf (rote Linie) → stürmt geradeaus. Kracht es gegen einen Baum/Felsen, ist es betäubt.
+- **Fuchs:** läuft neben dir her, klaut bis zu 10 Münzen und flieht. Holst du ihn ein, bekommst du alles zurück.
+- **Deko:** Hasen hoppeln weg, Vögel fliegen auf.
 
-**Hindernisse:**
-- Felsen und umgestürzte Stämme blockieren den Weg, du musst außen herum laufen.
-- Dornenbüsche kosten 1 Herz und 3 Holz. Das Holz fällt heraus und kann wieder eingesammelt werden.
+## Bosse (je 3 Axt-Treffer, nur im verwundbaren Moment)
 
-**Zeit und Einsammeln:**
-- Bis zum Sonnenuntergang läuft eine Uhr. Gegen Ende wird das Licht orange.
-- Münzen und Kristalle werden mit dem Magnet eingesammelt.
+- **Eichhörnchen-König:** sitzt auf einem Baumstumpf und wirft Eicheln auf rote Zielkreise. Nach 3 Würfen klettert er zum Nachladen herunter → zuschlagen.
+- **Keilerkönig:** Stampfen → Druckwelle (drüberspringen!) und Anstürmen (rote Linie). Lockt man ihn gegen einen der 4 Felsen, ist er betäubt → zuschlagen.
+- **Waldwächter:** Faustschlag auf rote Kreise; danach steckt die Faust fest und der Kristall in der Brust leuchtet → treffen. Jeder 3. Angriff: Wurzeln brechen in einer Linie aus dem Boden.
+- Belohnung: Münzen, Kristalle, Trophäe (Sammelbuch), nächster Abschnitt. In der Arena tauchen alle 22 s Herzen auf, wenn man welche verloren hat.
 
-**Verkaufen:**
-- Im Lager aufs Feld VERKAUFEN laufen. Das Holz fliegt einzeln zum Stand, die Münzen fliegen in den Zähler.
-- Das Holzlager neben dem Stand wächst mit.
+## Basis
 
-**Werkstatt:** 4 Upgrades, alle mit sichtbarer Wirkung.
+- **Holz-Ankauf** (Feld VERKAUFEN): verkauft Holz aus dem Rucksack. Andere Rohstoffe wandern dabei automatisch ins Lager.
+- **Lager:** alle Rohstoffe. Einzeln oder alles verkaufen. Beim Start eines Runs wird der Rucksack automatisch eingelagert.
+- **Werkstatt:** Rucksack, Axt, Tempo, Magnet, **Schutz** (neu).
+- **Handelsposten:** passives Einkommen, 5 Stufen (10/20/35/60/100 Münzen pro Minute), Speicher reicht für 8 Stunden. Beim Zurückkommen gibt es eine Zusammenfassung. Das Gebäude wird mit jeder Stufe größer.
+- **Sägewerk:** macht aus Lager-Holz automatisch Bretter (Förderband + Säge sind sichtbar), ab Stufe 3 aus Brettern Holzwaren.
+- **Angelplatz:** Warten → Biss → im grünen Bereich ZIEHEN. Forelle, Flussbarsch, Goldkarpfen, Kristallfisch, Legendärer Waldwels. Verkaufen, Sammlung, 5 Upgrades (Angel, Fangchance, Geschwindigkeit, Köder, Seltenheit).
+- **Auftragsbrett:** 3 tägliche + 3 wöchentliche Aufträge (wechseln automatisch).
+- **Sammelbuch** (Zelt): Tiere, Fische, Rohstoffe, Artefakte & Trophäen. Volle Seite = Belohnung.
+- **Bauprojekte:** Brücke (+5 % Münzwert, Nachbarinsel), Aussichtsturm (+15 % XP), Marktplatz (+10 % Preise), Lagerhaus (Sägewerk +50 %), Hafen (seltene Fische ×2, +25 % Fischpreis), Forschungshütte (+1 Kristall pro Level, +0,5 m Magnet).
+- **Erfahrung (⭐):** fürs Schaffen von Leveln, Medaillen und Bosse.
 
-| Upgrade | Wirkung | Sichtbar am Helden |
-|---|---|---|
-| Rucksack | 25 → 40 → 60 … 300 Holz | Rucksack wird größer |
-| Axt | Schlagkraft 1 → 12 | Stein → Eisen → Stahl → Gold → Kristall |
-| Tempo | bis zu +100 % | – |
-| Magnet | Radius 1,2 m → 5,7 m | leuchtender Ring am Boden |
+## Währung
 
-**Fünf Level in Welt 1 (Green Valley):**
-1. 20 Holz
-2. 40 Holz
-3. 60 Holz + 25 Münzen
-4. 3 Baumriesen
-5. 100 Holz + mindestens 1 Herz
+- Münze mit großem goldenem **„M“**, glänzend, mit Aufblitzen beim Einsammeln.
+- Kristalle facettiert, leuchtend, halbtransparent.
 
-Jedes Level schaltet das nächste frei. Beim ersten Abschluss gibt es eine Belohnung, beim Wiederholen weniger.
+## Speichern
 
-**Sonstiges:**
-- Tutorial mit grünem Pfeil: zum Wald → verkaufen → Upgrade kaufen → nächster Run.
-- Der Spielstand wird automatisch gespeichert und übersteht das Schließen der App.
-- Einstellungen: Musik, Sound, Grafik („schön“ / „schnell“), Spielstand löschen.
+Alles wird im Gerät gespeichert (localStorage): Level, Medaillen, Bestzeiten, Upgrades, Bosse, Gebäude, passives Einkommen, Fische, Aufträge, Sammelbuch, Münzen, Kristalle, Erfahrung. Automatisch alle 10 s in der Basis, nach jedem Run, bei jedem Kauf und beim Verlassen der App. Alte Spielstände (Phase 1) werden übernommen.
 
-## Balancing (Startwerte aus dem Konzept)
+## Bewusste Abweichungen vom Design-Dokument
 
-- Start: 0 Münzen und 25 Holz Platz.
-- Ein voller erster Run bringt 25 Holz × 10 = 250 Münzen, plus 100 Münzen Level-Belohnung.
-- Das erste Rucksack-Upgrade (25 → 40) kostet 200 Münzen.
+- **Passives Einkommen:** Das Dokument nennt 50/100/175/300/500 Münzen pro Minute. Das wären bis zu 240.000 Münzen in 8 Stunden – mehr als das ganze Spiel kostet. Deshalb 10/20/35/60/100 pro Minute. Die Werte stehen in `data.js` (`TRADE.rate`) und lassen sich leicht ändern.
+- Grafik ist prozedural (kein 3D-Künstler). Bosse und Tiere sind bewusst einfache, freundliche Formen.
 
-Alle Zahlen stehen in `src/run/data.js`.
+## Bekannte Grenzen
 
-## Noch nicht drin (spätere Phasen)
-
-- Springen, Rutschen, Gleiten, Ausdauer, Schutzschild, Spezialfähigkeiten (Phase 2)
-- Spieler- und Charakterlevel mit Erfahrung (Phase 2)
-- Gebäude bauen, Sägewerk, Produktionsketten, NPCs (Phase 3)
-- Weitere Welten (Phase 4)
-- Quests, Kosmetik, Shop, Offline-Fortschritt
+- Nicht auf einem echten iPhone getestet (nur im Test-Browser ohne Grafikkarte). Bitte Leistung und Bedienung am Handy prüfen.
+- Balancing (Preise, Schwierigkeit, Zeiten) ist geschätzt und noch nicht durchgespielt.
+- Der Spielstand liegt nur im Browser des Geräts (kein Cloud-Speicher).
