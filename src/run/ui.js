@@ -312,9 +312,11 @@ export class UI {
     const b = $('banner'); b.className = cls; b.innerHTML = `<b>${title}</b><small>${sub}</small>`; void b.offsetWidth; b.classList.add('show');
     clearTimeout(this.bannerT); this.bannerT = setTimeout(() => b.classList.remove('show'), 3200);
   }
-  offline(r) {
+  offline(r, notes = []) {
+    const up = notes.length ? `<b>🏝️ Update: Deine Heimatinsel!</b><br>Alle Gebäude wurden übernommen.<br>${notes.map((n) => `• ${n}`).join('<br>')}<br><br>` : '';
+    if (!r) { $('offText').innerHTML = up; this.show('offline'); return; }
     const h = Math.floor(r.secs / 3600), m = Math.floor((r.secs % 3600) / 60);
-    $('offText').innerHTML = `Du warst ${h ? `${h} Std. ` : ''}${m} Min. weg.${r.capped ? `<br><small>(Produktion zählt höchstens ${OFFLINE_H} Stunden.)</small>` : ''}<br><br>` +
+    $('offText').innerHTML = up + `Du warst ${h ? `${h} Std. ` : ''}${m} Min. weg.${r.capped ? `<br><small>(Produktion zählt höchstens ${OFFLINE_H} Stunden.)</small>` : ''}<br><br>` +
       [r.built ? `🏗️ <b>${B[r.built.id].name} Stufe ${r.built.to}</b> ist fertig!` : '', r.ships ? `⚓ ${r.ships} Schiff${r.ships > 1 ? 'e' : ''} zurück – im Hafen abholen` : '', r.coins >= 1 ? `🏪 Marktplatz: <b>+${fmt(r.coins)}</b> <span class="ci"></span> in der Kasse` : '', r.wood ? `🪓 Holzfäller: <b>+${fmt(r.wood)}</b> Holz` : '', r.planks ? `🪚 Sägewerk: <b>+${fmt(r.planks)}</b> Bretter` : '', r.goods ? `🪑 <b>+${fmt(r.goods)}</b> Holzwaren` : ''].filter(Boolean).join('<br>');
     this.show('offline');
   }

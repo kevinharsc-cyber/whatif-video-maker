@@ -174,7 +174,14 @@ class Game {
     this.hero.showRing(false); this.heroLook();
     $('lvlChip').textContent = `${sectionOf(Math.min(this.state.unlocked, 30)).icon} Level ${Math.min(this.state.unlocked, 30)}`; this.ui.goal();
     Music.setMode('base'); this.updateTut(); this.ui.hud(); this.snapCam(); this.refreshXmas();
-    if (from === 'title') { this.checkBuild(true); const r = offlineProgress(this.state, Date.now()); if (r) { this.ui.offline(r); this.base.sync(this.state); } if (this.state._notes?.length) { this.state._notes.forEach((n) => this.ui.toast(`🏝️ ${n}`, true)); this.state._notes = null; } this.save(); }
+    if (from === 'run' && this.unlockShow) { const u = this.unlockShow; this.unlockShow = null; setTimeout(() => this.showUnlock(u), 700); }
+    if (from === 'title') { this.checkBuild(true); const r = offlineProgress(this.state, Date.now()), notes = this.state._notes || []; this.state._notes = null; if (r || notes.length) { this.ui.offline(r, notes); this.base.sync(this.state); } this.save(); }
+  }
+  // Freischalt-Animation nach der Rückkehr: neue Welt (nach Boss) oder neuer Bauplatz
+  showUnlock(u) {
+    if (this.mode !== 'base') return;
+    if (u.world) { SFX.unlock(); this.ui.banner(`${u.world.icon} ${u.world.name}`, 'Neue Welt freigeschaltet! Neue Rohstoffe & Gebäudestufen', 'world'); this.celebrate(this.hero.pos); this.fx.sparkle(this.hero.pos.clone().setY(2), 40, '#b8f4ff', 5); }
+    for (const [i, id] of (u.plots || []).entries()) setTimeout(() => { if (this.mode !== 'base') return; SFX.unlock(); this.ui.banner(`${B[id].icon} Neuer Bauplatz`, `${B[id].name}: ${B[id].role.split('.')[0]}.`); this.base.pop(id); this.celebrate(SPOTS[id]); this.badges(); }, (u.world ? 3600 : 0) + i * 3600);
   }
   badges() {
     const s = this.state, x = xmasAlerts(s, this.now()), now = Date.now();
@@ -238,7 +245,11 @@ class Game {
       const lv0 = xpLevel(s.xp);
       r.xp = Math.round((20 + def.id * 4 + (r.medal ? MEDALS[r.medal].xp : 0) + (def.boss ? 200 : 0)) * xpMult(s)); s.xp += r.xp;
       if (xpLevel(s.xp) > lv0) r.lvUp = xpLevel(s.xp);
-      if (s.unlocked <= def.id) { s.unlocked = def.id + 1; r.unlocked = def.id + 1; }
+      if (s.unlocked <= def.id) {
+        s.unlocked = def.id + 1; r.unlocked = def.id + 1;
+        const plots = BUILD_ORDER.filter((id) => B[id].unlock === s.unlocked && !B[id].needs);
+        if (def.boss || plots.length) this.unlockShow = { world: def.boss && s.unlocked <= LEVELS.length ? sectionOf(s.unlocked) : null, plots };
+      }
       s.coins += r.bonusCoins + r.medalBonus; s.crystals += r.bonusCrystals; s.stats.earned += r.bonusCoins + r.medalBonus;
       this.track('win');
       this.hero.cheer = 2.5; SFX.level(); this.fx.ring(this.hero.pos.clone(), '#ffe27a', 30, 1.4);

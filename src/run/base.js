@@ -32,7 +32,7 @@ export class Base {
   constructor(scene) {
     this.g = new THREE.Group(); scene.add(this.g);
     this.colliders = []; // { x, z, r, on? }
-    this.clickables = []; this.tags = {}; this.badges = {}; this.projects = {}; this.sites = {};
+    this.clickables = []; this.tags = {}; this.badges = {};
     this.build();
   }
   add(o, x = 0, y = 0, z = 0, ry = 0) { o.position.set(x, y, z); o.rotation.y = ry; this.g.add(o); o.traverse((c) => { if (c.isMesh) c.receiveShadow = true; }); return o; }

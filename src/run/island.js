@@ -150,14 +150,15 @@ export function nextGoal(st, now = Date.now()) {
 export function affordable(st, cost) { for (const k in cost) { if (k === 'coins') { if (st.coins < cost[k]) return false; } else if (haveRes(st, k) < cost[k]) return false; } return true; }
 
 // ---------------------------------------------------------------- Spielstand-Umstellung (Update 2.0 → 3.0)
+const fitLager = (n) => { const i = B.lager.cap.findIndex((c, k) => k > 0 && c >= n); return i < 0 ? 5 : i; };
 export function migrateIsland(s) {
   if (s.b && s.b._v === 3) return null;
-  const old = s.projects || {}, notes = [];
+  const old = s.projects || {}, notes = ['Neu: Ausbauten haben jetzt Bauzeiten – tippe ein Gebäude an!'];
   const maxUp = Math.max(s.up.pack, s.up.axe, s.up.magnet, s.up.shield, Math.ceil(s.up.speed / 10));
   s.b = {
     _v: 3,
     werkstatt: Math.min(5, Math.max(1, Math.ceil(maxUp / 2))),
-    lager: old.warehouse ? 3 : 1,
+    lager: Math.max(old.warehouse ? 3 : 1, fitLager(Object.values(s.store || {}).reduce((a, b) => a + (b || 0), 0))), // groß genug für den alten Lagerinhalt
     markt: Math.min(5, (s.trade?.lvl || 0) + (old.market ? 1 : 0)),
     saege: Math.min(5, s.saw?.lvl || 0),
     hafen: old.harbor && old.bridge ? 3 : old.harbor ? 2 : s.dock?.built ? 1 : 0,

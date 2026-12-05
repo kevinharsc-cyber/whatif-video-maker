@@ -1,4 +1,4 @@
-# ONE MORE RUN – THE LOST WORLD · Update 2.0
+# ONE MORE RUN – THE LOST WORLD · Update 3.0
 
 3D-Mobile-Spiel (Hochformat, mit einer Hand spielbar). Es nutzt **Three.js im Browser** und läuft dadurch auf jedem Smartphone ohne App Store. Man kann es auch als Home-Bildschirm-App ablegen.
 
@@ -10,22 +10,24 @@ Alle Modelle, Sounds und die Musik werden im Code erzeugt. Es gibt keine fremden
 run.html                 Seite + komplette Oberfläche (HUD, Menüs, Bottom-Sheets, Angel-Fenster, CSS)
 src/run/
   main.js       Spielablauf (Titel → Basis → Run → Ergebnis), Kamera, Licht/Abschnitts-Look, Wirtschaft, Angel-Minispiel
-  data.js       ALLE Werte zentral: Rohstoffe, Upgrades, 30 Level, Medaillenzeiten, Tiere, Fische, Gebäude, Aufträge
+  data.js       ALLE Werte zentral: Rohstoffe, Upgrades, 30 Level, Medaillenzeiten, Tiere, Fische, Gebäude (Kosten, Bauzeiten, Effekte), Aufträge
+  island.js     Heimatinsel-Logik: Gebäudestufen, Bauaufträge mit echter Uhrzeit, Produktion, Lager-Kapazität, Marktplatz, Schiffsaufträge, Ziel-Anzeige, Spielstand-Umstellung
+  objectives.js Leveltypen + Modelle: verlorene Gegenstände, Lieferkisten, Schatztruhen, Nebenaufgaben
   level.js      ein Run: Korridor- oder Boss-Arena-Aufbau, Joystick-Bewegung, Fällen/Abbauen, Herzen, Einsammeln, Ziel
-  hazards.js    Gefahren: Schlamm, Fluss + Treibholz, einstürzende Brücken/Plattformen, Sprung-Lücken, Felslawine, Mauern, Fallen, Energiefelder
+  hazards.js    Gefahren: Schlamm, Fluss + Treibholz, einstürzende Brücken/Plattformen, Sprung-Lücken, kaputte Brücke (reparieren), Felslawine, Mauern, Fallen, Energiefelder
   creatures.js  Tiere: Bär (Honigbaum), Wildschwein, Fuchs (Münzdieb), Hase, Vogel
   boss.js       Bosse: Eichhörnchen-König, Keilerkönig, Waldwächter
   props.js      Modelle für Bäume/Erze/Kristalle/Pflanzen/Ruinen, Beute-Teile, Herzen, Artefakte
-  buildings.js  Gebäude: Handelsposten (5 Stufen), Sägewerk mit Förderband, Angelplatz, Auftragsbrett, 6 Bauprojekte
+  buildings.js  Gebäude-Modelle mit sichtbaren Ausbaustufen: Werkstatt, Lagerhaus, Marktplatz, Sägewerk, Hafen, Bootswerft; Gerüst mit Arbeiter + Countdown
   base.js       die Insel (größer als in Phase 1), Gebäude-Plätze, anklickbare Gebäude, Kollision
-  meta.js       Aufträge (täglich/wöchentlich), passives Einkommen, Sägewerk, Offline-Fortschritt, Sammelbuch, Angel-Werte
+  meta.js       Aufträge (täglich/wöchentlich), Sammelbuch, Angel-Werte
   hero.js       der Entdecker: Laufen, Sprinten, Drehen (Kurvenneigung), Abbremsen, Greifen, Fällen, Springen, Treffer, Hinfallen
   models.js     3D-Grundmodelle (Bäume, Felsen, Münze mit „M“, facettierte Kristalle, Held, Stand, Werkbank …)
   input.js      virtueller Joystick (Position frei wählbar), Sprung, Antippen; am PC WASD/Pfeile + Leertaste
   ctrledit.js   Einstellungen → Steuerung anpassen: Joystick + Sprung-Knopf verschieben, Seiten tauschen, Größe
   xmas.js       Weihnachts-Event: Adventskalender (24 Türchen/Aufgaben), Outfits, Weihnachtsbaum, Schnee
-  ui.js         HUD, Run-HUD (Zeit/Medaille, Herzen, Aufgaben, Boss-Balken), Level-Auswahl, Ergebnis, Gebäude-Menüs
-  save.js       Spielstand (Version 2, alte Stände werden übernommen) + Einstellungen
+  ui.js         HUD + Ziel-Anzeige, Run-HUD, Level-Auswahl, Ergebnis, kompakte Gebäude-Fenster (Nutzen/Ausbau), Inselübersicht, Banner
+  save.js       Spielstand (Version 3, alte Stände werden übernommen) + Einstellungen
   fx.js / audio.js / music.js   Effekte, Soundeffekte, Musik
 ```
 
@@ -44,7 +46,8 @@ Mit `?test` am Ende der Adresse ist das Spiel für automatische Tests als `windo
 - **Joystick unten links:** in jede Richtung laufen (relativ zur Kamera). Der Held dreht sich natürlich um und läuft dann vorwärts – kein Rückwärts-„Moonwalk“. Beim Umdrehen wird er kurz langsamer.
 - **Joystick ganz ausgelenkt halten** → nach 0,8 s Sprint (+20 %).
 - **⤴️-Knopf rechts unten** (PC: Leertaste) → springen. Damit kommt man über Lücken, umgestürzte Stämme und die Druckwelle des Keilerkönigs.
-- **Gebäude antippen** → Menü öffnet sich. Seitenknöpfe 📜 📖 🏗️ 📦 öffnen Aufträge, Sammelbuch, Bauprojekte, Lager.
+- **Gebäude antippen** → kompaktes Fenster öffnet sich (die Welt bleibt sichtbar). Seitenknöpfe 🏝️ 📜 📖 öffnen Inselübersicht, Aufträge, Sammelbuch.
+- **Ziel-Anzeige** oben links: zeigt das nächste Ziel (laufender Bau mit Restzeit, Schiff zurück, bezahlbarer Ausbau oder nächstes Level). Antippen öffnet das passende Fenster. Daneben 📦 = Lagerfüllstand.
 - **Steuerung anpassen** (Einstellungen → 🎮): Joystick und Sprung-Knopf mit dem Finger an jede Stelle ziehen, „Seiten tauschen“ (z. B. Joystick rechts, Sprung links), Größe Klein/Normal/Groß/Sehr groß, „Standard“ setzt alles zurück. Der Joystick reagiert auf der Bildschirmseite, auf der er liegt.
 - Kamera: erhöht hinter dem Helden, folgt weich und dreht leicht mit, wenn er nach vorn läuft.
 - Animationen: Laufen, Sprinten, Drehen mit Kurvenneigung, Abbremsen, Greifen (Einsammeln), Axt-Schwung, Springen + Landen, Treffer-Stolpern, Hinfallen, Jubeln.
@@ -60,6 +63,8 @@ Mit `?test` am Ende der Adresse ist das Spiel für automatische Tests als `windo
 - Level werden nacheinander freigeschaltet. Wer Level 1–9 eines Abschnitts schafft, schaltet den Boss frei. Der Boss schaltet den nächsten Abschnitt frei.
 - **Zeit:** Gold/Silber/Bronze-Zeiten geben Bonus-Münzen (+50/30/15 % der Level-Belohnung) und Erfahrung. Zu langsam sein ist **kein** Scheitern.
 - **Countdown-Level** (7, 17, 27): Nur hier endet der Run, wenn die Zeit abläuft. Der Himmel färbt sich dabei langsam zum Sonnenuntergang.
+- **Leveltypen** (Symbol in Level-Liste und Intro): 🪓 Sammeln, 💠 Spezialrohstoffe, 🏃 Hindernisse, ⏳ Zeitlimit, 🔦 **Suche** (verlorene Laternen/Fischernetze/Runensteine mit Lichtsäulen finden – Level 2, 13, 21), 📦 **Transport** (Honigtopf/Fischkiste/Kristallkiste ins Ziel tragen, fällt bei Treffern herunter, 15 % langsamer – Level 6, 15, 23), 🌉 **Reparatur** (kaputte Brücke: mit genug Holz im Rucksack auf den Reparatur-Platz stellen – Level 9, 11, 28).
+- **Nebenaufgaben** (⭐, freiwillig): versteckte Schatztruhe, ohne Treffer, Fuchs fangen, alle Kristalle, Gold-Zeit. Belohnung (Kristalle) gibt es pro Level nur einmal. Fortschritt steht in der Level-Liste (⭐ 1/2).
 - Jeder Abschnitt hat einen eigenen Look (Himmel, Nebel, Bodenfarben, Bäume).
 
 ## Herzen & Tiere
@@ -75,23 +80,31 @@ Mit `?test` am Ende der Adresse ist das Spiel für automatische Tests als `windo
 
 ## Bosse (je 3 Axt-Treffer, nur im verwundbaren Moment)
 
-- **Eichhörnchen-König:** sitzt auf einem Baumstumpf und wirft Eicheln auf rote Zielkreise. Nach 3 Würfen klettert er zum Nachladen herunter → zuschlagen.
+- **Eichhörnchen-König:** sitzt auf einem Baumstumpf vor dem **Ausgangstor** und versperrt es. Angriffe: Eichel-Salven auf rote Zielkreise und **rollende Riesenzapfen** (rote Bahn → ausweichen oder drüberspringen). Regelmäßig taucht eine **goldene Eichel** auf: aufheben, zur **Blaskanone** tragen (leuchtender Kreis) → der Schuss holt ihn vom Stumpf → am Boden zuschlagen. Wird man getroffen, fällt die Eichel herunter. Nach dem Sieg öffnet sich das Tor – hinauslaufen beendet den Kampf.
 - **Keilerkönig:** Stampfen → Druckwelle (drüberspringen!) und Anstürmen (rote Linie). Lockt man ihn gegen einen der 4 Felsen, ist er betäubt → zuschlagen.
 - **Waldwächter:** Faustschlag auf rote Kreise; danach steckt die Faust fest und der Kristall in der Brust leuchtet → treffen. Jeder 3. Angriff: Wurzeln brechen in einer Linie aus dem Boden.
 - Belohnung: Münzen, Kristalle, Trophäe (Sammelbuch), nächster Abschnitt. In der Arena tauchen alle 22 s Herzen auf, wenn man welche verloren hat.
 
-## Basis
+## Heimatinsel (Update 3.0)
 
-- **Holz-Ankauf** (Feld VERKAUFEN): verkauft Holz aus dem Rucksack. Andere Rohstoffe wandern dabei automatisch ins Lager.
-- **Lager:** alle Rohstoffe. Einzeln oder alles verkaufen. Beim Start eines Runs wird der Rucksack automatisch eingelagert.
-- **Werkstatt:** Rucksack, Axt, Tempo, Magnet, **Schutz** (neu).
-- **Handelsposten:** passives Einkommen, 5 Stufen (10/20/35/60/100 Münzen pro Minute), Speicher reicht für 8 Stunden. Beim Zurückkommen gibt es eine Zusammenfassung. Das Gebäude wird mit jeder Stufe größer.
-- **Sägewerk:** macht aus Lager-Holz automatisch Bretter (Förderband + Säge sind sichtbar), ab Stufe 3 aus Brettern Holzwaren.
-- **Angelplatz:** Warten → Biss → im grünen Bereich ZIEHEN. Forelle, Flussbarsch, Goldkarpfen, Kristallfisch, Legendärer Waldwels. Verkaufen, Sammlung, 5 Upgrades (Angel, Fangchance, Geschwindigkeit, Köder, Seltenheit).
-- **Auftragsbrett:** 3 tägliche + 3 wöchentliche Aufträge (wechseln automatisch).
-- **Sammelbuch** (Zelt): Tiere, Fische, Rohstoffe, Artefakte & Trophäen. Volle Seite = Belohnung.
-- **Bauprojekte:** Brücke (+5 % Münzwert, Nachbarinsel), Aussichtsturm (+15 % XP), Marktplatz (+10 % Preise), Lagerhaus (Sägewerk +50 %), Hafen (seltene Fische ×2, +25 % Fischpreis), Forschungshütte (+1 Kristall pro Level, +0,5 m Magnet).
-- **Erfahrung (⭐):** fürs Schaffen von Leveln, Medaillen und Bosse.
+**Ein** Bausystem für alle Gebäude. Jeder Ausbau kostet Münzen + Rohstoffe (aus Lager **und** Rucksack), danach steht ein **Gerüst mit Arbeiter und Countdown** am Gebäude. Es gibt einen Baumeister → ein Bauauftrag gleichzeitig. Die Bauzeit läuft mit der echten Uhrzeit – auch bei geschlossener App und nach einem Neustart. „Sofort fertig“ kostet 1 💎 pro angefangene 5 Minuten. Jede Stufe verändert das Gebäude sichtbar.
+
+| Gebäude | frei ab | Stufen | Nutzen |
+|---|---|---|---|
+| 🔨 Werkstatt | Start | 5 | Ausrüstung kaufen (Rucksack, Axt, Tempo, Magnet, Schutz). Jede Stufe erlaubt 2 Ausrüstungsstufen mehr |
+| 📦 Lagerhaus | Start | 5 | Platz für 150 / 400 / 1.000 / 2.500 / 6.000 Teile. Was nicht passt, wird automatisch zum Grundpreis verkauft |
+| 🏪 Marktplatz | nach Level 2 | 5 | Verkaufen, Händler-Kasse (10–100 Münzen/Min, bis 8 Std), Preise +5–20 %, ab Stufe 3 Tagesangebot (+50 %) |
+| 🪚 Sägewerk | nach Level 4 | 5 | Holzfäller bringen automatisch Holz (2–16/Min), Säge macht Bretter, ab Stufe 3 Holzwaren. Wasserrad ab Stufe 4 |
+| ⚓ Hafen | nach Level 6 | 5 | Angeln (1), Schiffsaufträge mit Boot (2), Brücke zur Nachbarinsel (3), Leuchtturm: Aufträge +25 %, seltene Fische ×1,5 (4), großer Pier +1 Boot (5) |
+| ⛵ Bootswerft | Hafen 3 | 3 | +1 Boot pro Stufe, Fahrten bis 35 % schneller (auf der Nachbarinsel) |
+
+- Bauzeiten: kleine Ausbauten 2–5 Min, kleine Gebäude 10–20 Min, mittlere 30–60 Min, große Projekte 1,5–3 Std.
+- **Stufe 4** braucht die Riverlands (Boss 1), **Stufe 5** den Ancient Forest (Boss 2).
+- **Schiffsaufträge:** 3 Angebote (Rohstoff → Ziel, Fahrzeit 5–60 Min). Bringt deutlich mehr als Verkaufen, längere Fahrten auch Kristalle.
+- Gebäude-Fenster: Reiter **Nutzen** (was das Gebäude kann) und **Ausbau** (Jetzt/Nächste Stufe, Kosten mit „habe/brauche“, Bauzeit, Sperrgrund, alle Stufen).
+- Freischalten: Neue Bauplätze und neue Welten werden nach der Rückkehr ins Lager mit Banner + Klang angekündigt.
+- **Holz-Ankauf** (Feld VERKAUFEN), **Auftragsbrett** (3 tägliche + 3 wöchentliche Aufträge), **Sammelbuch** (Zelt) und **Erfahrung (⭐)** bleiben wie gehabt.
+- **Alte Spielstände:** Handelsposten → Marktplatz, Sägewerk und Angelplatz/Hafen werden übernommen, die Werkstatt-Stufe passt zur vorhandenen Ausrüstung, das Lagerhaus wird so groß, dass der alte Inhalt hineinpasst. Für die entfernten Bauprojekte Aussichtsturm und Forschungshütte gibt es Kristalle als Ausgleich.
 
 ## Weihnachts-Event (1. Dezember – 6. Januar)
 
@@ -108,11 +121,12 @@ Mit `?test` am Ende der Adresse ist das Spiel für automatische Tests als `windo
 
 ## Speichern
 
-Alles wird im Gerät gespeichert (localStorage): Level, Adventskalender, Outfits, Steuerungs-Layout, Medaillen, Bestzeiten, Upgrades, Bosse, Gebäude, passives Einkommen, Fische, Aufträge, Sammelbuch, Münzen, Kristalle, Erfahrung. Automatisch alle 10 s in der Basis, nach jedem Run, bei jedem Kauf und beim Verlassen der App. Alte Spielstände (Phase 1) werden übernommen.
+Alles wird im Gerät gespeichert (localStorage): Gebäudestufen, laufender Bauauftrag (mit echter Endzeit), Schiffe, Nebenaufgaben, Level, Adventskalender, Outfits, Steuerungs-Layout, Medaillen, Bestzeiten, Upgrades, Bosse, Gebäude, passives Einkommen, Fische, Aufträge, Sammelbuch, Münzen, Kristalle, Erfahrung. Automatisch alle 10 s in der Basis, nach jedem Run, bei jedem Kauf und beim Verlassen der App. Alte Spielstände (Phase 1) werden übernommen.
 
 ## Bewusste Abweichungen vom Design-Dokument
 
-- **Passives Einkommen:** Das Dokument nennt 50/100/175/300/500 Münzen pro Minute. Das wären bis zu 240.000 Münzen in 8 Stunden – mehr als das ganze Spiel kostet. Deshalb 10/20/35/60/100 pro Minute. Die Werte stehen in `data.js` (`TRADE.rate`) und lassen sich leicht ändern.
+- **Passives Einkommen:** Das Dokument nennt 50/100/175/300/500 Münzen pro Minute. Das wären bis zu 240.000 Münzen in 8 Stunden – mehr als das ganze Spiel kostet. Deshalb 10/20/35/60/100 pro Minute. Die Werte stehen in `data.js` (`BUILDINGS.markt.rate`) und lassen sich leicht ändern.
+- **Werkzeuge/Skins:** „Bessere Werkzeuge“ laufen über die Werkstatt (Ausrüstungsgrenzen), Skins über den Adventskalender. Ein eigener Skin-Shop ist noch nicht drin.
 - Grafik ist prozedural (kein 3D-Künstler). Bosse und Tiere sind bewusst einfache, freundliche Formen.
 
 ## Bekannte Grenzen
