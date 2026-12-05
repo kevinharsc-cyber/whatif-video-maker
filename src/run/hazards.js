@@ -83,7 +83,7 @@ export class Chasm extends Hazard {
         pl.position.set(x, 0, (z0 + z1) / 2); this.g.add(pl);
         this.supports.push({ x0: x - 1.3, x1: x + 1.3, z0: z0 - 0.1 - (i === 0 ? 0.3 : 0), z1: z1 + 0.1 + (i === n - 1 ? 0.3 : 0), m: pl, collapse: true, t: 0, state: 'ok', y0: 0 }); // lückenlos
       }
-    } else { // Sprung-Lücke: Kanten mit Leuchtstreifen
+    } else if (kind === 'gap') { // Sprung-Lücke: Kanten mit Leuchtstreifen
       for (const s of [0, 1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, 0.25), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.7 })); r.rotation.x = -Math.PI / 2; r.position.set(0, 0.03, s ? this.z1 + 0.25 : this.z0 - 0.25); this.g.add(r); }
     }
   }
@@ -101,6 +101,47 @@ export class Chasm extends Hazard {
   affect(p, mv, hero) {
     if (hero.airborne || p.z < this.z0 || p.z > this.z1) return;
     if (!this.onSupport(p)) mv.pit = this;
+  }
+}
+// ---------------------------------------------------------------- Kaputte Brücke: mit Holz aus dem Rucksack reparieren
+// Vor der Schlucht liegt ein Reparatur-Platz. Wer dort mit genug Holz steht, baut die Brücke Brett für Brett.
+export class BrokenBridge extends Chasm {
+  constructor(L, z, look, need) {
+    super(L, z, 'broken', look); this.need = need; this.fixed = false; this.buildT = -1; this.planks = [];
+    const w = 2.8, len = this.z1 - this.z0, bx = 0; this.bx = bx;
+    const wood = M.mat('#93622f', { roughness: 0.9 }), dark = M.mat('#6b4426');
+    for (const s of [-1, 1]) for (const zz of [this.z0 - 0.3, this.z1 + 0.3]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.2), dark); p.position.set(bx + s * (w / 2 + 0.05), 0.5, zz); p.castShadow = true; this.g.add(p); }
+    // zwei abgebrochene Bretter hängen herab
+    for (const [zz, rx] of [[this.z0 + 0.3, 0.9], [this.z1 - 0.3, -0.9]]) { const pl = box(w, 0.12, 0.8, wood); pl.position.set(bx, -0.5, zz); pl.rotation.x = rx; this.g.add(pl); }
+    // neue Bretter (erst unsichtbar)
+    const segs = Math.ceil((len + 0.6) / 0.9);
+    for (let i = 0; i < segs; i++) { const z0 = this.z0 - 0.3 + i * 0.9, pl = box(w, 0.14, 0.84, M.mat(i % 2 ? '#c8945a' : '#b8844a', { roughness: 0.9 })); pl.position.set(bx, -0.04, z0 + 0.45); pl.visible = false; this.g.add(pl); this.planks.push({ m: pl, z0, z1: z0 + 0.9 }); }
+    // Reparatur-Platz mit Schild
+    this.pad = { x: bx + 2.6, z: this.z0 - 2.0, r: 1.3 };
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.3, 32), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.8, toneMapped: false, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(this.pad.x, 0.05, this.pad.z); this.g.add(ring); this.ring = ring;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.05, 32), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.18, toneMapped: false, depthWrite: false })); disc.rotation.x = -Math.PI / 2; disc.position.set(this.pad.x, 0.04, this.pad.z); this.g.add(disc);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.75), new THREE.MeshStandardMaterial({ map: M.labelTexture([[`🌉 ${need} 🪵`, 110, '#ffe08a']], { w: 512, h: 214, bg: '#4a2d16' }), transparent: true, side: THREE.DoubleSide }));
+    sign.position.set(this.pad.x + 1.6, 1.6, this.pad.z + 0.2); sign.rotation.y = Math.PI + 0.3; this.g.add(sign); this.sign = sign;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.6, 6), dark); post.position.set(this.pad.x + 1.6, 0.8, this.pad.z + 0.25); post.castShadow = true; this.g.add(post);
+    for (let i = 0; i < 3; i++) { const p = box(1.1, 0.1, 0.24, wood); p.position.set(this.pad.x - 1.6, 0.06 + i * 0.1, this.pad.z + (i % 2) * 0.06); this.g.add(p); }
+  }
+  update(dt, t, hero) {
+    const L = this.L;
+    if (!this.fixed) {
+      this.ring.material.opacity = 0.5 + 0.4 * Math.sin(t * 5);
+      const on = Math.hypot(hero.pos.x - this.pad.x, hero.pos.z - this.pad.z) < this.pad.r && !hero.airborne;
+      if (on && this.buildT < 0 && L.started && !L.ended) {
+        const st = L.game.state, have = st.bag.wood || 0;
+        if (have >= this.need) { st.bag.wood -= this.need; L.game.onWood(); this.buildT = 0; SFX.upgrade(); L.game.ui.toast('🔨 Die Brücke wird repariert!', true); }
+        else if (!this.warned || performance.now() - this.warned > 3000) { this.warned = performance.now(); SFX.error(); L.game.ui.toast(`🌉 Du brauchst ${this.need} Holz im Rucksack (du hast ${have})`); }
+      }
+    }
+    if (this.buildT >= 0 && !this.fixed) {
+      this.buildT += dt; const n = Math.min(this.planks.length, Math.floor(this.buildT / 0.12));
+      this.planks.forEach((p, i) => { if (i < n && !p.m.visible) { p.m.visible = true; p.m.position.y = 0.6; SFX.pop(2 + (i % 3)); L.game.fx.dustPuff(new THREE.Vector3(this.bx, 0.2, p.m.position.z), 3, 0.8, '#c8a878'); } if (p.m.visible) p.m.position.y += (-0.04 - p.m.position.y) * Math.min(1, dt * 14); });
+      if (n >= this.planks.length) { this.fixed = true; this.ring.visible = false; for (const p of this.planks) this.supports.push({ x0: this.bx - 1.4, x1: this.bx + 1.4, z0: p.z0, z1: p.z1, m: p.m, collapse: false, state: 'ok', y0: -0.04 }); L.repaired = true; SFX.built(); L.game.ui.toast('🌉 Brücke repariert – weiter geht’s!', true); L.game.ui.runHud(); }
+    }
   }
 }
 // ---------------------------------------------------------------- Rollender Felsen: rote Linie + Grollen, dann rollt er quer über den Weg

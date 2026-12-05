@@ -4,6 +4,7 @@ import { UPGRADES, UP_ORDER, LEVELS, SECTIONS, sectionOf, taskText, fmt, fmtTime
 import { questDef, BOOK, bookHas, bookProgress, fishPrice } from './meta.js';
 import { B, lvl, canBuild, nextLevel, buildLeft, buildProg, rushCost, affordable, haveRes, storeCap, storeN, storeFree, upCap, marketRate, marketCap, priceBonus, dealRes, sellPrice, sawWood, sawSec, goodsSec, boats, shipSpeed, shipBonus, shipReady, ensureOffers, nextGoal } from './island.js';
 import { SFX } from './audio.js';
+import { SIDES, levelType } from './objectives.js';
 import { DOORS, DOOR_LAYOUT, SKINS, SKIN_ORDER, xmasActive, xmasDay, doorState, rewardText } from './xmas.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -56,18 +57,23 @@ export class UI {
     $('hearts').textContent = '❤️'.repeat(Math.max(0, L.hearts)) + '🤍'.repeat(Math.max(0, 3 - L.hearts));
     this.show('prog', !L.isBoss);
     if (!L.isBoss) { const prog = Math.max(0, Math.min(1, this.g.hero.pos.z / L.L)); $('progRun').style.left = `${prog * 100}%`; $('progFill').style.width = `${prog * 100}%`; }
-    const html = L.tasks().map((t) => `<span class="task ${t.ok ? 'ok' : ''}">${t.txt}${t.ok && t.t !== 'goal' ? ' ✓' : ''}</span>`).join('');
+    const tk = L.tasks();
+    if (!L.isBoss && !L.allDone && tk.every((t) => t.ok || t.t === 'goal' || t.t === 'carry') && tk.some((t) => t.t !== 'goal')) { L.allDone = true; SFX.goal(); this.toast('✅ Aufgaben erledigt – ab ins Ziel! 🏁', true); }
+    const html = tk.map((t) => `<span class="task ${t.ok ? 'ok' : ''}">${t.txt}${t.ok && t.t !== 'goal' ? ' ✓' : ''}</span>`).join('') +
+      L.sides().filter((x) => x.k !== 'gold' && x.k !== 'nohit').map((x) => `<span class="task side ${x.ok ? 'ok' : ''}">${x.icon}${x.ok ? '✓' : ''}</span>`).join('');
     if (html !== this.lastTasks) { $('tasks').innerHTML = html; this.lastTasks = html; }
   }
   bossBar(b) { if (!b) { this.show('bossBar', false); return; } this.show('bossBar'); $('bossName').textContent = b.name; $('bossFill').style.width = `${(Math.max(0, b.hp) / b.maxHp) * 100}%`; this.bump('bossBar'); }
   levelIntro(def) {
     const sec = sectionOf(def.id);
-    $('liNum').textContent = `${sec.icon} ${sec.name.toUpperCase()} · LEVEL ${def.id}`; $('liName').textContent = def.name;
+    const ty = levelType(def);
+    $('liNum').textContent = `${sec.icon} ${sec.name.toUpperCase()} · LEVEL ${def.id}`; $('liName').textContent = `${ty.icon} ${def.name}`;
     const med = `🥇 ${fmtTime(def.medals.gold)} · 🥈 ${fmtTime(def.medals.silver)} · 🥉 ${fmtTime(def.medals.bronze)}`;
     const axe = this.g.level?.axeNeeded?.();
     $('liTasks').innerHTML = def.tasks.map((t) => `<div>• ${taskText(t)}</div>`).join('') +
       (def.countdown ? `<div class="sub warn">⏳ COUNTDOWN: ${fmtTime(def.countdown)} – danach ist der Run vorbei!</div>` : `<div class="sub">${med}</div><div class="sub">Zeit ist nur für Medaillen – du kannst nicht zu langsam sein.</div>`) +
-      (axe ? `<div class="sub warn">🪓 Für diese Aufgabe brauchst du Axt Stufe ${axe}!</div>` : '');
+      (axe ? `<div class="sub warn">🪓 Für diese Aufgabe brauchst du Axt Stufe ${axe}!</div>` : '') +
+      ((def.side || []).length ? `<div class="sub side">⭐ Extra: ${def.side.map((k) => `${SIDES[k].icon} ${SIDES[k].txt}${this.g.state.sides?.[def.id]?.[k] ? ' ✓' : ''}`).join(' · ')}</div>` : '');
     $('liHint').textContent = def.hint || ''; this.show('levelIntro');
   }
   // ---------------------------------------------------------------- Level-Auswahl (3 Abschnitte)
@@ -78,12 +84,12 @@ export class UI {
       return head + LEVELS.filter((d) => d.sec === sec.id).map((d) => {
         const lock = d.id > s.unlocked, done = s.done[d.id], m = s.medal[d.id];
         const best = s.best[d.id] ? ` · Bestzeit ${fmtTime(s.best[d.id])}` : '';
-        const tag = d.boss ? '👑 BOSS' : d.countdown ? '⏳ Countdown' : '';
+        const ty = levelType(d), tag = `${ty.icon} ${d.boss ? 'BOSS' : ty.name}`, sd = s.sides?.[d.id] || {}, sdone = (d.side || []).filter((k) => sd[k]).length;
         const lockTxt = d.boss && lock ? `Schalte Level ${d.id - 9}–${d.id - 1} frei` : '';
         return `<div class="lvl ${lock ? 'lock' : ''} ${done ? 'done' : ''} ${d.boss ? 'boss' : ''}" data-id="${d.id}">
           <div class="num">${lock ? '🔒' : d.boss ? '👑' : d.id}</div>
           <div class="info"><div class="nm">${d.name}${done ? ' <span class="chk">✓</span>' : ''} ${m ? MEDALS[m].icon : ''}${tag ? ` <span class="tag">${tag}</span>` : ''}</div><div class="tk">${lockTxt || d.tasks.map(taskText).join(' · ')}</div>
-          <div class="rw">${done ? `Wiederholen für Medaillen & Rohstoffe${best}` : `Belohnung: <span class="ci"></span> ${fmt(d.reward.coins)} · 💎 ${d.reward.crystals}`}</div></div>
+          <div class="rw">${done ? `Wiederholen für Medaillen & Rohstoffe${best}` : `Belohnung: <span class="ci"></span> ${fmt(d.reward.coins)} · 💎 ${d.reward.crystals}`}${(d.side || []).length && !lock ? ` · ⭐ ${sdone}/${d.side.length}` : ''}</div></div>
           ${lock ? '' : `<button class="gold go" data-lv="${d.id}">LOS</button>`}</div>`;
       }).join('');
     }).join('');
@@ -98,7 +104,8 @@ export class UI {
     $('resSub').textContent = r.success ? r.def.name : r.reason === 'goal' ? 'Aber noch nicht alle Aufgaben erfüllt. Deine Rohstoffe behältst du!' : 'Deine Rohstoffe behältst du – die Level-Belohnung gibt es erst beim Schaffen.';
     $('resMedal').innerHTML = r.success && !r.def.countdown ? (r.medal ? `<div class="medal">${MEDALS[r.medal].icon}</div><div>${MEDALS[r.medal].name} · ${fmtTime(r.time)}${r.record ? ' · NEUE BESTZEIT!' : ''}</div>` : `<div>⏱️ ${fmtTime(r.time)} – für Bronze: ${fmtTime(r.def.medals.bronze)}</div>`) : r.success ? `<div>⏳ geschafft in ${fmtTime(r.time)}</div>` : '';
     this.show('resMedal', !!$('resMedal').innerHTML);
-    $('resTasks').innerHTML = r.tasks.map((t) => `<div class="rt ${t.ok ? 'ok' : ''}">${t.ok ? '✅' : '❌'} ${taskText(t)}</div>`).join('');
+    $('resTasks').innerHTML = r.tasks.map((t) => `<div class="rt ${t.ok ? 'ok' : ''}">${t.ok ? '✅' : '❌'} ${taskText(t)}</div>`).join('') +
+      (r.sides || []).map((x) => `<div class="rt side ${x.ok ? 'ok' : ''}">${x.ok ? '⭐' : '☆'} ${x.icon} ${x.txt}${x.paid ? ` <b>+${x.reward.crystals} 💎</b>` : x.ok && x.had ? ' <small>(schon erhalten)</small>' : ''}</div>`).join('');
     const got = Object.entries(r.gathered).filter(([, v]) => v > 0).map(([k, v]) => `${RES[k].icon} ${v}`).join('  ') || '–';
     const rows = [['🎒 Gesammelt', got], ['🪙 Münzen im Level', `+${fmt(r.coins)}`], ['🌲 Gefällt / abgebaut', r.felled], ['💎 Kristalle', `+${r.crystals}`]];
     if (r.artifacts.length) rows.push(['🏺 Artefakte', r.artifacts.length]);

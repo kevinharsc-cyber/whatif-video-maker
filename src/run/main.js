@@ -232,6 +232,9 @@ class Game {
       }
       if (!s.best[def.id] || time < s.best[def.id]) { r.record = !!s.best[def.id]; s.best[def.id] = Math.round(time * 10) / 10; }
       if (def.boss) { if (!s.bosses[def.boss]) { s.bosses[def.boss] = true; r.trophy = def.boss; } this.discover('animals', def.boss); this.track('boss'); }
+      // Nebenaufgaben: Belohnung pro Level nur einmal
+      s.sides = s.sides || {}; const sd = (s.sides[def.id] = s.sides[def.id] || {});
+      r.sides = L.sides().map((x) => { const had = !!sd[x.k], paid = x.ok && !had; if (paid) { sd[x.k] = true; s.crystals += x.reward.crystals || 0; r.sideCrystals = (r.sideCrystals || 0) + (x.reward.crystals || 0); } return { ...x, had, paid }; });
       const lv0 = xpLevel(s.xp);
       r.xp = Math.round((20 + def.id * 4 + (r.medal ? MEDALS[r.medal].xp : 0) + (def.boss ? 200 : 0)) * xpMult(s)); s.xp += r.xp;
       if (xpLevel(s.xp) > lv0) r.lvUp = xpLevel(s.xp);
