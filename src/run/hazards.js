@@ -74,14 +74,14 @@ export class Chasm extends Hazard {
       for (const s of [-1, 1]) for (const zz of [this.z0 - 0.3, this.z1 + 0.3]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.1), M.mat('#6b4426')); p.position.set(bx + s * (w / 2 + 0.05), 0.5, zz); p.castShadow = true; this.g.add(p); }
       for (const s of [-1, 1]) { const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len + 0.6), M.mat('#d9b071')); rope.rotation.x = Math.PI / 2; rope.position.set(bx + s * (w / 2 + 0.05), 0.85, (this.z0 + this.z1) / 2); this.g.add(rope); }
     } else if (kind === 'platforms') {
-      const xs = [(L.R() - 0.5) * 3, 0, 0], n = 3, step = len / n; xs[1] = xs[0] + (L.R() < 0.5 ? -1 : 1) * 1.6; xs[2] = xs[1] + (xs[1] > xs[0] ? -1 : 1) * 1.4;
+      const xs = [(L.R() - 0.5) * 3, 0, 0], n = 3, step = len / n; xs[1] = xs[0] + (L.R() < 0.5 ? -1 : 1) * 1.2; xs[2] = xs[1] + (xs[1] > xs[0] ? -1 : 1) * 1.1;
       for (let i = 0; i < n; i++) {
-        const z0 = this.z0 + i * step + 0.25, z1 = z0 + step - 0.5, x = Math.max(-H + 1.6, Math.min(H - 1.6, xs[i]));
+        const z0 = this.z0 + i * step + 0.1, z1 = z0 + step - 0.2, x = Math.max(-H + 1.6, Math.min(H - 1.6, xs[i]));
         const pl = new THREE.Group(); const top = box(2.6, 0.3, z1 - z0, M.mat('#8f8a80', { roughness: 0.95 })); top.position.y = -0.15; pl.add(top);
         const col = box(1.6, 3, (z1 - z0) * 0.6, M.mat('#6f6a62')); col.position.y = -1.8; pl.add(col);
         const runes = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.2), new THREE.MeshBasicMaterial({ color: '#7dffd0', transparent: true, opacity: 0.6 })); runes.rotation.x = -Math.PI / 2; runes.position.y = 0.01; pl.add(runes);
         pl.position.set(x, 0, (z0 + z1) / 2); this.g.add(pl);
-        this.supports.push({ x0: x - 1.3, x1: x + 1.3, z0: z0 - 0.25 - (i === 0 ? 0.3 : 0), z1: z1 + 0.25 + (i === n - 1 ? 0.3 : 0), m: pl, collapse: true, t: 0, state: 'ok', y0: 0 });
+        this.supports.push({ x0: x - 1.3, x1: x + 1.3, z0: z0 - 0.1 - (i === 0 ? 0.3 : 0), z1: z1 + 0.1 + (i === n - 1 ? 0.3 : 0), m: pl, collapse: true, t: 0, state: 'ok', y0: 0 }); // lückenlos
       }
     } else { // Sprung-Lücke: Kanten mit Leuchtstreifen
       for (const s of [0, 1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, 0.25), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.7 })); r.rotation.x = -Math.PI / 2; r.position.set(0, 0.03, s ? this.z1 + 0.25 : this.z0 - 0.25); this.g.add(r); }
@@ -93,7 +93,7 @@ export class Chasm extends Hazard {
     for (const s of this.supports) {
       if (!s.collapse) continue;
       if (s.state === 'ok' && on === s) { s.state = 'shake'; s.t = 0; SFX.creak(); }
-      if (s.state === 'shake') { s.t += dt; s.m.position.y = s.y0 + Math.sin(s.t * 60) * 0.03; s.m.rotation.z = Math.sin(s.t * 40) * 0.03; if (s.t > (this.kind === 'bridge' ? 0.45 : 0.65)) { s.state = 'fall'; s.t = 0; SFX.crumble(); } }
+      if (s.state === 'shake') { s.t += dt; s.m.position.y = s.y0 + Math.sin(s.t * 60) * 0.03; s.m.rotation.z = Math.sin(s.t * 40) * 0.03; if (s.t > (this.kind === 'bridge' ? 0.45 : 1.0)) { s.state = 'fall'; s.t = 0; SFX.crumble(); } }
       if (s.state === 'fall') { s.t += dt; s.m.position.y = s.y0 - s.t * s.t * 9; s.m.rotation.x += dt * 1.5; if (s.t > 0.8) { s.state = 'gone'; s.m.visible = false; s.t = 0; } }
       if (s.state === 'gone') { s.t += dt; if (s.t > 4 && !(hero.pos.z > s.z0 - 1 && hero.pos.z < s.z1 + 1)) { s.state = 'ok'; s.m.visible = true; s.m.position.y = s.y0; s.m.rotation.set(0, 0, 0); } }
     }
