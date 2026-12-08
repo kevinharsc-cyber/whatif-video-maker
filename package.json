@@ -11,6 +11,7 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
     "@diffusionstudio/piper-wasm": "1.0.0",
     "mp4-muxer": "5.2.2",
     "mp4box": "2.5.0",
