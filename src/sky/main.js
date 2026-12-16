@@ -9,7 +9,7 @@ import { buildCourse, ZONES } from './course.js';
 import { Hero } from './hero.js';
 import { Player, CamRig } from './player.js';
 import { Input } from './input.js';
-import { Sfx } from './audio.js';
+import { Sfx, Music } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -17,7 +17,7 @@ const TEST = params.has('test');
 
 // ---------------------------------------------------------------- Speicher
 const SAVE = 'skyclimb.v1';
-const save = (() => { try { return { best: 0, summits: 0, bestTime: 0, sens: 1, quality: 'auto', fps: false, sound: true, ...JSON.parse(localStorage.getItem(SAVE) || '{}') }; } catch { return { best: 0, summits: 0, bestTime: 0, sens: 1, quality: 'auto', fps: false, sound: true }; } })();
+const save = (() => { try { return { best: 0, summits: 0, bestTime: 0, sens: 1, quality: 'auto', fps: false, sound: true, music: true, ...JSON.parse(localStorage.getItem(SAVE) || '{}') }; } catch { return { best: 0, summits: 0, bestTime: 0, sens: 1, quality: 'auto', fps: false, sound: true, music: true }; } })();
 const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* privater Modus */ } };
 
 // ---------------------------------------------------------------- Laden
@@ -43,6 +43,7 @@ progress();
 const hero = new Hero();
 scene.add(hero.root);
 const player = new Player(RAPIER, world, course.spawn);
+player.lookup = (h) => course.byHandle.get(h);
 player.yaw = Math.PI / 4;
 const cam = new CamRig(camera);
 cam.yaw = player.yaw + Math.PI;
@@ -50,6 +51,9 @@ const input = new Input({ zone: $('#touch'), base: $('#joy'), knob: $('#knob'), 
 input.sens = save.sens;
 const sfx = new Sfx();
 sfx.setOn(save.sound);
+const music = new Music(sfx);
+music.setOn(save.music);
+const startAudio = () => { sfx.unlock(); music.init(); };
 const flag = course.group.getObjectByName('flag');
 
 // ---------------------------------------------------------------- Grafikqualität
@@ -132,11 +136,17 @@ function resetRun() {
   player.teleport(course.spawn, Math.PI / 4);
   cam.yaw = player.yaw + Math.PI; cam.pitch = 0.32;
   cam.target.set(course.spawn.x, course.spawn.y + 1.45, course.spawn.z);
-  runMax = 0; runTime = 0; zoneIdx = 0; recordShown = save.best <= 0;
+  runMax = 0; zoneIdx = 0; recordShown = save.best <= 0;
+  course.reset();
+  music.level = 0;
   updateHud(0);
 }
 
+function newRun() { runTime = 0; falls = 0; resetRun(); }
+const fmtClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s % 1) * 10)}`;
 function updateHud(h) {
+  $('#hTime').textContent = fmtClock(runTime);
+  $('#hBestTime').textContent = `Bestzeit: ${save.bestTime ? fmtClock(save.bestTime) : '–'}`;
   $('#hHeight').textContent = `${Math.floor(h)} m`;
   $('#hBest').textContent = `Rekord: ${Math.floor(save.best)} m`;
   $('#hBar').style.height = `${Math.min(100, (h / course.height) * 100)}%`;
@@ -161,6 +171,7 @@ function setState(s) {
   state = s;
   document.body.dataset.state = s;
   input.enabled = s === 'play';
+  music.target(s === 'play' ? 1 : s === 'falling' ? 0.5 : 0.35);
   if (s !== 'play') input.reset();
   $('#pause').classList.toggle('hidden', s !== 'pause');
   $('#start').classList.toggle('hidden', s !== 'start');
@@ -168,7 +179,6 @@ function setState(s) {
   $('#portrait').classList.toggle('hidden', !(innerWidth < innerHeight) || s !== 'play');
 }
 
-const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function win() {
   setState('win');
@@ -176,16 +186,20 @@ function win() {
   save.summits++;
   if (!save.bestTime || runTime < save.bestTime) save.bestTime = runTime;
   persist();
-  $('#winTxt').innerHTML = `Zeit: <b>${fmtTime(runTime)}</b> · Abstürze: <b>${falls}</b><br>Bestzeit: ${fmtTime(save.bestTime)} · Gipfel erreicht: ${save.summits}×`;
+  const rec = save.bestTime === runTime;
+  $('#winTxt').innerHTML = `Zeit: <b>${fmtClock(runTime)}</b>${rec ? ' 🏆 Neue Bestzeit!' : ''} · Abstürze: <b>${falls}</b><br>Bestzeit: ${fmtClock(save.bestTime)} · Gipfel erreicht: ${save.summits}×`;
+  music.target(0.35);
 }
 
 // ---------------------------------------------------------------- Menüs
-$('#play').addEventListener('click', () => { sfx.unlock(); setState('play'); resetRun(); falls = 0; banner(ZONES[0].name, ZONES[0].sub); });
+$('#play').addEventListener('click', () => { startAudio(); setState('play'); newRun(); banner(ZONES[0].name, ZONES[0].sub); });
 $('#pauseBtn').addEventListener('click', () => { if (state === 'play') setState('pause'); });
-$('#resume').addEventListener('click', () => { sfx.unlock(); setState('play'); });
-$('#restart').addEventListener('click', () => { sfx.unlock(); setState('play'); resetRun(); toast('Zurück zum Start'); });
-$('#again').addEventListener('click', () => { sfx.unlock(); falls = 0; setState('play'); resetRun(); banner(ZONES[0].name, 'Nochmal von ganz unten'); });
-const sens = $('#sens'), qual = $('#qual'), fpsT = $('#fpsT'), sndT = $('#sndT');
+$('#resume').addEventListener('click', () => { startAudio(); setState('play'); });
+$('#restart').addEventListener('click', () => { startAudio(); setState('play'); newRun(); toast('Zurück zum Start – Zeit läuft neu'); });
+$('#again').addEventListener('click', () => { startAudio(); setState('play'); newRun(); banner(ZONES[0].name, 'Nochmal von ganz unten'); });
+const sens = $('#sens'), qual = $('#qual'), fpsT = $('#fpsT'), sndT = $('#sndT'), musT = $('#musT');
+musT.checked = save.music;
+musT.addEventListener('change', () => { save.music = musT.checked; music.setOn(save.music); music.target(state === 'play' ? 1 : 0.35); persist(); });
 sens.value = save.sens; qual.value = save.quality; fpsT.checked = save.fps; sndT.checked = save.sound;
 sens.addEventListener('input', () => { save.sens = +sens.value; input.sens = save.sens; persist(); });
 qual.addEventListener('change', () => { save.quality = qual.value; persist(); preset = qual.value === 'auto' ? 'hoch' : qual.value; scale = 1; buildPipeline(); });
@@ -199,7 +213,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 // ---------------------------------------------------------------- Spielschleife
 const clock = new THREE.Clock();
 const moveV = new THREE.Vector3();
-let lastPhase = 0, shake = 0;
+let lastPhase = 0, shake = 0, simT = 0;
 
 function frame() {
   const dt = Math.min(clock.getDelta(), 1 / 20);
@@ -210,7 +224,9 @@ function frame() {
     cam.rotate(inp.camDX, inp.camDY);
     const { f, r } = cam.basis();
     moveV.set(0, 0, 0).addScaledVector(r, inp.x).addScaledVector(f, inp.y);
+    course.update(simT += dt, dt);
     player.step(dt, moveV, inp.jumpEdge, inp.jumpHeld);
+    course.planks(dt, player.ground?.plank);
     world.timestep = dt;
     world.step();
     player.sync();
@@ -218,6 +234,7 @@ function frame() {
 
     for (const e of player.events) {
       if (e.type === 'jump') sfx.jump();
+      if (e.type === 'bounce') { sfx.bounce(); shake = Math.max(shake, 0.06); }
       if (e.type === 'land') { sfx.land(player.landI); shake = Math.max(shake, player.landI * 0.12); }
     }
     player.events.length = 0;
@@ -240,6 +257,7 @@ function frame() {
       }
       const zi = ZONES.reduce((z, x, i) => (player.pos.y >= x.from ? i : z), 0);
       if (zi > zoneIdx) { zoneIdx = zi; banner(ZONES[zi].name, ZONES[zi].sub); sfx.zone(); }
+      music.level = Math.max(music.level, zi);
       updateHud(h);
       // Gipfel erreicht?
       const g = course.goal;
@@ -279,6 +297,8 @@ function frame() {
     pos.needsUpdate = true;
   }
 
+  music.tick();
+  if (state !== 'play' && state !== 'falling') course.update(simT += dt, dt); // Plattformen bewegen sich auch im Menü
   if (composer) composer.render(dt); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

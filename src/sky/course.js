@@ -1,5 +1,5 @@
 // SKY CLIMB – der Parcours: wird mit festem Startwert erzeugt, damit er immer gleich ist.
-// Jedes Teil hat eine begehbare Oberseite; der Abstand zum nächsten Teil wird so gewählt,
+// Jedes Teil hat eine begehbare Oberseite; der Abstand zum nächsten Teil wird je nach Sprungart so gewählt,
 // dass der Sprung mit Lauf-Anlauf (und ggf. gehaltener Sprungtaste) schaffbar ist.
 import * as THREE from 'three';
 import { rng, box, cyl, Batcher } from './geo.js';
@@ -47,6 +47,8 @@ export function buildCourse(scene, RAPIER, world, mats, seed = 20261216) {
   const rects = []; // belegte Bereiche (solid) + Freiraum über Oberflächen (clear)
   const pieces = [];
   const extra = []; // Einzel-Meshes (Schilder, Lichter)
+  const dyn = []; // bewegliche Teile (Plattformen, Aufzüge, Bröckelbretter)
+  const byHandle = new Map(); // Collider → Sonderverhalten (Kissen, Brett, Plattform)
 
   const quat = (rx, ry, rz) => { const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')); return { x: q.x, y: q.y, z: q.z, w: q.w }; };
   const collider = (desc, x, y, z, ry = 0, rx = 0) => { desc.setTranslation(x, y, z).setRotation(quat(rx, ry, 0)).setFriction(0.9); return world.createCollider(desc); };
@@ -195,6 +197,87 @@ export function buildCourse(scene, RAPIER, world, mats, seed = 20261216) {
       batch.add('steel', box(1.4, 1.5, 1.6, { tile: 1.5, x: mx + c * 1.4, y: t - 1.3, z: mz - s * 1.4, ry: jy, color: 0xf2f2f2 }), t);
       batch.add('glow', box(0.25, 0.25, 0.25, { x: mx, y: t + 5.2, z: mz, color: 0xff3a2a }), t);
     },
+
+    // Betonsäule (schmaler Tritt) – reicht bis zum Boden
+    post(p) {
+      const h = p.top - DEEP;
+      batch.add('concrete', box(p.W, h, p.L, { tile: 2.5, x: p.cx, y: DEEP + h / 2, z: p.cz, ry: p.yaw, color: 0xc4c0b8 }), p.top);
+      batch.add('plate', box(p.W + 0.12, 0.08, p.L + 0.12, { tile: 1, x: p.cx, y: p.top - 0.04, z: p.cz, ry: p.yaw, color: 0x9aa0a6 }), p.top);
+      for (const [a, b] of [[-1, -1], [1, 1]]) { // Bewehrungseisen an der Seite
+        const [x, z] = L2W(p, a * (p.W / 2 + 0.03), b * p.L * 0.25);
+        batch.add('cable', cyl(0.02, 1.4, { seg: 4, x, y: p.top - 0.9, z, color: 0x8a4a2a }), p.top);
+      }
+      cuboid(p.W / 2, h / 2, p.L / 2, p.cx, DEEP + h / 2, p.cz, p.yaw);
+    },
+    // Sprungkissen: katapultiert die Figur automatisch nach oben
+    pad(p) {
+      const t = p.top;
+      batch.add('plate', box(p.W + 0.3, 0.25, p.L + 0.3, { tile: 1.5, x: p.cx, y: t - 0.62, z: p.cz, ry: p.yaw, color: 0x8a9096 }), t);
+      batch.add('paint', box(p.W, 0.5, p.L, { tile: 1.2, x: p.cx, y: t - 0.25, z: p.cz, ry: p.yaw, color: 0xe0362c }), t);
+      for (const k of [-0.55, 0, 0.55]) { // leuchtende Pfeile in Sprungrichtung
+        for (const side of [-1, 1]) {
+          const [x, z] = L2W(p, side * 0.3, k + 0.12);
+          batch.add('glow', box(0.62, 0.03, 0.16, { x, y: t + 0.01, z, ry: p.yaw - side * 0.6 }), t);
+        }
+      }
+      const H = 6;
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const [x, z] = L2W(p, a * (p.W / 2), b * (p.L / 2));
+        batch.add('paint', cyl(0.06, H, { seg: 6, x, y: t - 0.75 - H / 2, z, color: 0xd8a21f }), t);
+      }
+      const c = cuboid(p.W / 2, 0.37, p.L / 2, p.cx, t - 0.37, p.cz, p.yaw);
+      byHandle.set(c.handle, { bounce: 15.5 });
+    },
+    // Bröckelndes Brett: fällt kurz nach dem Betreten herunter und kommt später wieder
+    plank(p) {
+      const g = new THREE.Group();
+      const b = new Batcher(1e6);
+      b.add('wood', box(p.W, 0.14, p.L, { tile: 1.2, y: -0.07, color: 0xa8784e }), 0);
+      for (const z of [-p.L / 2 + 0.3, p.L / 2 - 0.3]) b.add('paint', box(p.W + 0.06, 0.05, 0.12, { y: -0.16, z, color: 0x6a3a22 }), 0);
+      b.add('paint', box(0.06, 0.02, p.L * 0.7, { x: 0.18, y: 0.005, color: 0x3a2214 }), 0); // Riss
+      b.build(mats, g);
+      g.position.set(p.cx, p.top, p.cz); g.rotation.y = p.yaw;
+      group.add(g);
+      const c = cuboid(p.W / 2, 0.08, p.L / 2, p.cx, p.top - 0.08, p.cz, p.yaw);
+      const d = { kind: 'plank', g, c, home: g.position.clone(), t: -1, vy: 0 };
+      dyn.push(d); p.dyn = d;
+      byHandle.set(c.handle, { plank: d });
+    },
+    // Schwebende Plattform (am Kranseil) oder Bauaufzug: bewegt sich zwischen A und B hin und her
+    mover(p) {
+      const g = new THREE.Group();
+      const b = new Batcher(1e6), w = p.W, lift = p.type === 'lift';
+      b.add('plate', box(w, 0.3, w, { tile: 1.5, y: -0.15, color: 0xd0d4d8 }), 0);
+      for (const [x, z, len, rot] of [[0, -w / 2, w, 0], [0, w / 2, w, 0], [-w / 2, 0, w, 1], [w / 2, 0, w, 1]]) b.add('paint', box(rot ? 0.12 : len, 0.34, rot ? len : 0.12, { x, y: -0.15, z, color: 0xf2b705 }), 0);
+      if (lift) {
+        for (const a of [-1, 1]) b.add('paint', box(0.08, 1.0, w, { x: a * (w / 2 - 0.04), y: 0.5, color: 0xf2b705 }), 0); // Geländer links/rechts
+      } else {
+        for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const ax = a * (w / 2 - 0.1), az = c * (w / 2 - 0.1), len = Math.hypot(ax, 4.2, az);
+          const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(-ax, 4.2, -az).normalize()), 'YXZ');
+          b.add('cable', cyl(0.03, len, { seg: 4, x: ax / 2, y: 2.1, z: az / 2, rx: e.x, ry: e.y, rz: e.z }), 0);
+        }
+        b.add('paint', box(0.4, 0.5, 0.4, { y: 4.45, color: 0xd8a21f }), 0);
+        b.add('cable', cyl(0.05, 60, { seg: 5, y: 34.7 }), 0);
+      }
+      b.build(mats, g);
+      group.add(g);
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.A.x, p.A.y, p.A.z).setRotation(quat(0, p.yaw, 0)));
+      const c = world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, 0.15, w / 2).setTranslation(0, -0.15, 0).setFriction(0.9), body);
+      const travel = Math.hypot(p.B.x - p.A.x, p.B.y - p.A.y, p.B.z - p.A.z);
+      const d = { kind: 'mover', g, body, A: p.A, B: p.B, move: travel / (lift ? 1.3 : 1.7), wait: 1.1, ph: R(), cur: { ...p.A }, delta: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
+      d.T = 2 * (d.move + d.wait);
+      g.position.set(p.A.x, p.A.y, p.A.z); g.rotation.y = p.yaw;
+      dyn.push(d); p.dyn = d;
+      byHandle.set(c.handle, { mover: d });
+      if (lift) { // Gittermast neben dem Aufzug
+        const s = Math.sin(p.yaw), co = Math.cos(p.yaw), mx = p.A.x + co * (w / 2 + 0.55), mz = p.A.z - s * (w / 2 + 0.55);
+        const mh = p.B.y + 2.5 - DEEP;
+        for (const k of [-1, 1]) batch.add('paint', box(0.14, mh, 0.14, { x: mx + s * k * 0.5, y: DEEP + mh / 2, z: mz + co * k * 0.5, ry: p.yaw, color: 0xf2b705 }), p.top);
+        for (let y = p.B.y + 2; y > p.A.y - 40; y -= 1.6) batch.add('paint', box(0.06, 0.06, 1.0, { x: mx, y, z: mz, ry: p.yaw, rx: 0.7, color: 0xf2b705 }), y);
+        cuboid(0.15, mh / 2, 0.6, mx, DEEP + mh / 2, mz, p.yaw);
+      }
+    },
   };
 
   // ---------------------------------------------------------- Start-Dach mit Übungsbereich
@@ -212,17 +295,44 @@ export function buildCourse(scene, RAPIER, world, mats, seed = 20261216) {
   extra.push(sign(['Nach oben! ↑', 'Fallen = zurück zum Start'], 3.5, 1.9, 7.2, Math.PI));
 
   // ---------------------------------------------------------- Weg nach oben
+  // Jeder Sprung bekommt eine „Art“, damit es abwechslungsreich bleibt:
+  // normal, hoch (Taste halten!), weit (Anlauf!), Tiefsprung, scharfe Kurve, Säulen-Serie,
+  // Sprungkissen, Bröckelbretter, schwebende Plattform und Bauaufzug.
+  B.lift = B.mover;
   let heading = 0, exit = { x: 0, z: 8 }, top = 0, prev = start, guard = 0;
+  let run = null, lastKind = 'normal', afterPad = false;
   const COLORS = [0xb8442f, 0x2f6fb8, 0x2f9a5a, 0xd88a2a, 0x7a3fa0, 0xc9c2b4];
   const BEAMC = [0xa8432a, 0xd8a21f, 0x3b5f8a, 0x5a5f66];
+  const KINDS = [
+    [['normal', 6], ['high', 1], ['long', 1], ['turn', 1], ['posts', 1], ['pad', 0.6]],
+    [['normal', 3], ['high', 2], ['long', 2], ['drop', 1], ['turn', 2], ['posts', 1.5], ['pad', 1], ['plank', 1.5], ['mover', 1.5], ['lift', 1]],
+    [['normal', 2.5], ['high', 2], ['long', 2], ['drop', 1], ['turn', 2], ['posts', 2], ['pad', 1], ['plank', 2], ['mover', 2], ['lift', 1]],
+    [['normal', 1], ['high', 2], ['long', 2], ['drop', 1], ['turn', 2], ['posts', 2], ['pad', 1], ['plank', 2], ['mover', 2], ['lift', 1]],
+    [['normal', 1], ['long', 1], ['high', 1], ['posts', 1]],
+  ];
+  const ONE = { pad: 'pad', mover: 'mover', lift: 'lift', posts: 'post', plank: 'plank' };
 
-  while (top < GOAL_HEIGHT && guard++ < 600) {
+  // Erst wird der Weg nur geplant (mit Zurückgehen bei Sackgassen), danach gebaut.
+  let backs = 0;
+  while (top < GOAL_HEIGHT && guard++ < 4000) {
     const t = clamp(top / GOAL_HEIGHT, 0, 1);
     const zone = ZONES.reduce((z, x, i) => (top >= x.from ? i : z), 0);
+    let kind;
+    if (run && run.left > 0) kind = run.kind;
+    else {
+      run = null;
+      kind = top < 3 ? 'normal' : pick(KINDS[zone]);
+      if (kind === lastKind && kind !== 'normal') kind = 'normal';
+      if (kind === 'drop' && top < 12) kind = 'long';
+      if (afterPad && (kind === 'pad' || kind === 'drop')) kind = 'normal';
+      if (kind === 'posts') run = { kind, left: 3 + Math.floor(R() * 3) };
+      if (kind === 'plank') run = { kind, left: 2 + Math.floor(R() * 2) };
+    }
     let ok = false;
-    for (let tryN = 0; tryN < 30 && !ok; tryN++) {
-      const relax = tryN / 30;
-      let type = pick([
+    for (let tryN = 0; tryN < 34 && !ok; tryN++) {
+      const relax = tryN / 34;
+      const k = tryN > 22 ? 'normal' : kind; // findet sich kein Platz → normaler Sprung
+      let type = ONE[k] || pick([
         [['scaffold', 3], ['container', 3], ['slab', 2]],
         [['rooftop', 5], ['pipe', 2], ['container', 1], ['scaffold', 1]],
         [['crane', 2], ['beam', 3], ['container', 2], ['pipe', 1]],
@@ -230,20 +340,46 @@ export function buildCourse(scene, RAPIER, world, mats, seed = 20261216) {
         [['beam', 2], ['slab', 2]],
       ][zone]);
       if (prev.type === 'crane' && type === 'crane') type = 'beam';
-      if (tryN > 20 && (type === 'rooftop' || type === 'crane')) type = 'slab';
-      // Richtung: leicht drehen, aber in der Nähe der Mitte bleiben
+      if (tryN > 16 && (type === 'rooftop' || type === 'crane')) type = 'slab';
+      if (afterPad && (type === 'crane' || ONE[k])) type = 'slab';
+      // Richtung: leicht drehen, bei „Kurve“ scharf abbiegen, in der Nähe der Mitte bleiben
       let h = heading + rand(-0.8, 0.8) * (1 - relax * 0.3) + (tryN > 10 ? (R() < 0.5 ? 1 : -1) * relax * 2.5 : 0);
+      if (k === 'turn') h = heading + (R() < 0.5 ? 1 : -1) * rand(1.15, 1.65);
+      if (k === 'posts') h = heading + rand(-0.75, 0.75);
+      // Der Weg windet sich wie eine Wendeltreppe um die Mitte, damit er sich nicht selbst blockiert
       const dist = Math.hypot(exit.x, exit.z);
-      if (dist > 50) { const toC = Math.atan2(-exit.x, -exit.z); let d = toC - h; d = Math.atan2(Math.sin(d), Math.cos(d)); h += d * clamp((dist - 50) / 12, 0, 0.9); }
-      // Höhe und Abstand (schaffbar!)
+      if (dist > 6 && k !== 'turn') {
+        const toC = Math.atan2(-exit.x, -exit.z), tan = toC - Math.PI / 2 + clamp((dist - 36) / 14, -0.9, 1.2);
+        let d = tan - h; d = clamp(Math.atan2(Math.sin(d), Math.cos(d)), -1.2, 1.2);
+        h += d * (dist > 58 ? 0.8 : 0.35) * (1 - relax * 0.8);
+      }
+      { // nicht seitlich von schmalen Teilen abspringen lassen
+        const lim = prev.W >= 2.4 && prev.type !== 'mover' && prev.type !== 'lift' ? 1.7 : 1.05;
+        let d = Math.atan2(Math.sin(h - heading), Math.cos(h - heading)); d = clamp(d, -lim, lim); h = heading + d;
+      }
+      // Höhe und Abstand je nach Sprungart (alles schaffbar – das prüft ein Test-Bot)
       let dy = lerp(0.4, 1.0, t) + R() * lerp(0.6, 0.95, t);
       if (t > 0.15 && R() < 0.12) dy = -rand(0.3, 1.2);
+      if (k === 'high') dy = rand(1.7, 1.95);
+      if (k === 'long') dy = rand(-0.5, 0.15);
+      if (k === 'drop') dy = -rand(1.8, 3.2);
+      if (k === 'posts') dy = rand(-0.2, 0.85);
+      if (k === 'plank') dy = rand(-0.1, 0.6);
+      if (k === 'pad' || k === 'mover' || k === 'lift') dy = rand(-0.2, 0.6);
       if (type === 'crane') dy = rand(0.2, 0.8);
       dy = Math.min(dy, 1.95);
+      if (afterPad) dy = rand(2.6, 3.4);
       const maxGap = clamp(4.3 - 1.05 * Math.max(dy, 0), 1.3, 4.6);
-      const gap = maxGap * (lerp(0.38, 0.8, t) + R() * 0.12);
+      let gap = maxGap * (lerp(0.38, 0.8, t) + R() * 0.12);
+      if (k === 'high') gap = maxGap * rand(0.78, 0.95);
+      if (k === 'long') gap = (dy <= 0 ? 4.6 : maxGap) * rand(0.86, 0.95);
+      if (k === 'drop') gap = rand(3.6, 4.7);
+      if (k === 'posts') gap = rand(1.5, 2.6) * (1 + t * 0.2);
+      if (k === 'plank') gap = rand(1.2, 2.3);
+      if (k === 'pad' || k === 'mover' || k === 'lift') gap = rand(1.3, 2.4);
+      if (afterPad) gap = rand(1.0, 1.8);
       const nt = top + dy;
-      const p = { type, top: nt, yaw: h, zone };
+      const p = { type, top: nt, yaw: h, zone, kind: k };
       const dx = Math.sin(h), dz = Math.cos(h);
       let cand;
       if (type === 'crane') {
@@ -259,34 +395,78 @@ export function buildCourse(scene, RAPIER, world, mats, seed = 20261216) {
           { cx: p.mx + s * (1.5 + p.J / 2), cz: p.mz + c * (1.5 + p.J / 2), hw: 0.6, hl: p.J / 2, yaw: p.jibYaw, top: nt, bottom: nt - 2.2 },
           { cx: p.mx - s * 5, cz: p.mz - c * 5, hw: 1, hl: 4, yaw: p.jibYaw, top: nt + 3.5, bottom: nt + 1.6, air: true },
         ];
+      } else if (type === 'mover' || type === 'lift') {
+        p.W = p.L = 2.8;
+        const ax = exit.x + dx * (gap + 1.4), az = exit.z + dz * (gap + 1.4);
+        p.A = { x: ax, y: nt, z: az };
+        p.cx = ax; p.cz = az;
+        if (type === 'mover') {
+          const my = h + rand(-0.6, 0.6), travel = rand(4.5, 7.5);
+          p.B = { x: ax + Math.sin(my) * travel, y: nt, z: az + Math.cos(my) * travel };
+          p.exit = { x: p.B.x + Math.sin(my) * 1.4, z: p.B.z + Math.cos(my) * 1.4 };
+          p.exitYaw = my;
+          cand = [{ cx: (ax + p.B.x) / 2, cz: (az + p.B.z) / 2, hw: 1.5, hl: travel / 2 + 1.5, yaw: my, top: nt + 0.1, bottom: nt - 1 }];
+        } else {
+          const rise = rand(3.5, 5.5);
+          p.B = { x: ax, y: nt + rise, z: az };
+          p.exitTop = nt + rise;
+          p.exit = { x: ax + dx * 1.4, z: az + dz * 1.4 };
+          p.exitYaw = h;
+          const s = Math.sin(h), co = Math.cos(h);
+          cand = [
+            { ...rectOf(p, 0, 0, 1.5, 1.5, nt + rise + 0.1, nt - 0.8) },
+            { cx: ax + co * 1.95, cz: az - s * 1.95, hw: 0.3, hl: 0.7, yaw: h, top: nt + rise + 2.5, bottom: DEEP },
+          ];
+        }
       } else {
         if (type === 'rooftop') { p.W = rand(5, 9); p.L = rand(5, 9); }
         else if (type === 'container') { p.W = 2.44; p.L = 6.06; p.color = COLORS[Math.floor(R() * COLORS.length)]; }
         else if (type === 'beam') { p.W = lerp(0.75, 0.5, t); p.L = rand(5, 9); p.color = BEAMC[Math.floor(R() * BEAMC.length)]; }
         else if (type === 'pipe') { p.W = rand(0.7, 1.0) * lerp(1.1, 0.85, t); p.L = rand(6, 10); p.color = [0x5f7d6a, 0x7d8590, 0x4f6a8a][Math.floor(R() * 3)]; }
         else if (type === 'slab') { p.W = lerp(3.2, 1.5, t) * rand(0.9, 1.15); p.L = p.W * rand(1, 1.5); }
+        else if (type === 'post') { p.W = p.L = lerp(1.25, 0.85, t) * rand(0.95, 1.1); }
+        else if (type === 'pad') { p.W = p.L = 2.4; }
+        else if (type === 'plank') { p.W = lerp(1.3, 1.0, t); p.L = rand(2.4, 3.0); }
         else { p.W = rand(2.2, 3.4); p.L = rand(3, 5); }
         // schmale Teile in Laufrichtung, breite dürfen leicht verdreht sein
-        if (p.W > 2 && R() < 0.3) p.yaw += rand(-0.4, 0.4);
+        if (p.W > 2 && type !== 'pad' && R() < 0.3) p.yaw += rand(-0.4, 0.4);
         p.cx = exit.x + dx * (gap + p.L / 2); p.cz = exit.z + dz * (gap + p.L / 2);
-        const deep = type === 'rooftop';
-        const th = { rooftop: 0, container: 2.6, beam: 0.46, pipe: p.W, slab: 0.6, scaffold: 5.2 }[type];
+        const deep = type === 'rooftop' || type === 'post';
+        const th = { rooftop: 0, post: 0, container: 2.6, beam: 0.46, pipe: p.W, slab: 0.6, scaffold: 5.2, pad: 6.8, plank: 0.25 }[type];
         cand = [{ ...rectOf(p, 0, 0, p.W / 2, p.L / 2, nt, deep ? DEEP : nt - th) }];
         p.exit = { x: p.cx + Math.sin(p.yaw) * p.L / 2, z: p.cz + Math.cos(p.yaw) * p.L / 2 };
         p.exitYaw = p.yaw;
       }
-      // Sprungbahn zwischen den Teilen freihalten
-      const ex = (exit.x + cand[0].cx) / 2, ez = (exit.z + cand[0].cz) / 2;
-      const air = { cx: ex, cz: ez, hw: 0.9, hl: Math.hypot(cand[0].cx - exit.x, cand[0].cz - exit.z) / 2, yaw: h, top: Math.max(top, nt) + 2.8, bottom: Math.min(top, nt) - 0.6, air: true };
-      if (!free([...cand, air], pieces.length)) continue;
-      [...cand, air].forEach((c) => (c.skip = pieces.length));
-      reg([...cand, air]);
-      B[type](p);
+      // Sprungbahn zwischen den Teilen freihalten (beim Kissen: hoher Flugraum)
+      const tx = type === 'mover' || type === 'lift' ? p.A.x : cand[0].cx, tz = type === 'mover' || type === 'lift' ? p.A.z : cand[0].cz;
+      const ex = (exit.x + tx) / 2, ez = (exit.z + tz) / 2;
+      const air = { cx: ex, cz: ez, hw: 0.9, hl: Math.hypot(tx - exit.x, tz - exit.z) / 2, yaw: h, top: Math.max(top, nt) + (afterPad ? 5.2 : 2.8), bottom: Math.min(top, nt) - 0.6, air: true };
+      const list = [...cand, air];
+      if (type === 'pad') list.push({ ...rectOf(p, 0, 0, 1.4, 1.4, nt + 5.2, nt, 0), air: true });
+      if (!free(list, pieces.length)) continue;
+      list.forEach((c) => (c.skip = pieces.length));
+      reg(list);
+      p.saved = { top, exit, heading, prev, run: run && { ...run }, lastKind, afterPad };
       pieces.push(p);
-      prev = p; top = nt; exit = p.exit; heading = p.exitYaw; ok = true;
+      prev = p; top = p.exitTop ?? nt; exit = p.exit; heading = p.exitYaw; ok = true;
+      afterPad = type === 'pad';
+      lastKind = k;
+      if (run) { if (k === run.kind) run.left--; else run = null; }
     }
-    if (!ok) heading += 1.3; // sehr selten: kein Platz gefunden → in eine andere Richtung weiterbauen (nie höher, sonst unschaffbar)
+    if (!ok) { // Sackgasse: die letzten Teile wieder wegnehmen und neu planen
+      run = null; backs++;
+      const n = Math.min(pieces.length - 1, 1 + Math.floor(R() * 3) + (backs > 200 ? 3 : 0));
+      for (let i = 0; i < n; i++) {
+        const last = pieces.pop(), idx = pieces.length;
+        for (let j = rects.length - 1; j >= 0; j--) if (rects[j].skip === idx) rects.splice(j, 1);
+        ({ top, exit, heading, prev, lastKind, afterPad } = last.saved);
+        run = last.saved.run;
+      }
+      heading += rand(-0.6, 0.6);
+    }
   }
+
+  for (const p of pieces) if (p !== start) { B[p.type](p); delete p.saved; }
 
   // ---------------------------------------------------------- Gipfel
   const gx = exit.x + Math.sin(heading) * 4.6, gz = exit.z + Math.cos(heading) * 4.6, gt = top + 0.8;
@@ -300,7 +480,44 @@ export function buildCourse(scene, RAPIER, world, mats, seed = 20261216) {
 
   const draws = batch.build(mats, group);
   extra.forEach((m) => group.add(m));
-  return { group, pieces, goal, spawn: new THREE.Vector3(2, 0.95, -3), draws, height: gt };
+  // Bewegliche Teile: Position zur Zeit t (Sekunden) setzen, Bröckelbretter zurücksetzen
+  const ease = (x) => x * x * (3 - 2 * x);
+  function moverU(d, time) {
+    const q = (((time / d.T + d.ph) % 1) + 1) % 1 * d.T;
+    if (q < d.wait) return 0;
+    if (q < d.wait + d.move) return ease((q - d.wait) / d.move);
+    if (q < 2 * d.wait + d.move) return 1;
+    return 1 - ease((q - 2 * d.wait - d.move) / d.move);
+  }
+  function placeMover(d, u, dt) {
+    const x = d.A.x + (d.B.x - d.A.x) * u, y = d.A.y + (d.B.y - d.A.y) * u, z = d.A.z + (d.B.z - d.A.z) * u;
+    d.delta = { x: x - d.cur.x, y: y - d.cur.y, z: z - d.cur.z };
+    d.vel = dt > 0 ? { x: d.delta.x / dt, y: d.delta.y / dt, z: d.delta.z / dt } : { x: 0, y: 0, z: 0 };
+    d.cur = { x, y, z };
+    d.body.setNextKinematicTranslation(d.cur);
+    d.g.position.set(x, y, z);
+  }
+  const api = {
+    update(time, dt) { for (const d of dyn) if (d.kind === 'mover') placeMover(d, moverU(d, time), dt); },
+    // für Tests: Plattform fest an Punkt A (u=0) oder B (u=1)
+    pose(d, u) { placeMover(d, u, 0); d.body.setTranslation(d.cur, true); d.delta = { x: 0, y: 0, z: 0 }; d.vel = { x: 0, y: 0, z: 0 }; },
+    reset() { for (const d of dyn) if (d.kind === 'plank') { d.t = -1; d.vy = 0; d.g.position.copy(d.home); d.g.rotation.x = d.g.rotation.z = 0; d.g.visible = true; d.c.setEnabled(true); } },
+    // Bröckelbretter: wackeln, fallen, kommen wieder
+    planks(dt, standing) {
+      for (const d of dyn) {
+        if (d.kind !== 'plank') continue;
+        if (d.t < 0) { if (standing === d) d.t = 0; continue; }
+        d.t += dt;
+        if (d.t < 0.75) { const w = d.t * 0.06; d.g.position.set(d.home.x + (Math.random() - 0.5) * w, d.home.y + (Math.random() - 0.5) * w, d.home.z + (Math.random() - 0.5) * w); }
+        else if (d.t < 3.6) {
+          if (d.c.isEnabled()) d.c.setEnabled(false);
+          d.vy -= 22 * dt; d.g.position.y += d.vy * dt; d.g.rotation.x += dt * 0.8; d.g.rotation.z += dt * 0.5;
+          if (d.t > 2.5) d.g.visible = false;
+        } else { d.t = -1; d.vy = 0; d.g.position.copy(d.home); d.g.rotation.x = d.g.rotation.z = 0; d.g.visible = true; d.c.setEnabled(true); }
+      }
+    },
+  };
+  return { group, pieces, goal, spawn: new THREE.Vector3(2, 0.95, -3), draws, height: gt, dyn, byHandle, ...api };
 }
 
 // Hinweisschild (Text auf Canvas)

@@ -25,6 +25,8 @@
       #hBarBest { position: absolute; left: -4px; width: 16px; height: 3px; background: #fff; border-radius: 2px; box-shadow: 0 0 4px #000; }
       .hcard { background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 14px; padding: 7px 13px 8px; }
       #hHeight { font-size: 30px; font-weight: 800; line-height: 1.05; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); font-variant-numeric: tabular-nums; }
+      #hTime { font-size: 24px; font-weight: 800; line-height: 1.25; font-variant-numeric: tabular-nums; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+      #hBestTime { font-size: 12px; opacity: 0.85; font-weight: 600; }
       #hBest { font-size: 13px; opacity: 0.9; font-weight: 600; }
       .lbl { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; font-weight: 700; }
       #pauseBtn { position: fixed; z-index: 3; right: calc(var(--sr) + 14px); top: calc(var(--st) + 12px); width: 50px; height: 50px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 20px; display: grid; place-items: center; }
@@ -81,6 +83,7 @@
     <div id="hud" class="ingame">
       <div id="hBarWrap"><div id="hBar"></div><div id="hBarBest"></div></div>
       <div class="hcard"><div class="lbl">Höhe</div><div id="hHeight">0 m</div><div id="hBest">Rekord: 0 m</div></div>
+      <div class="hcard"><div class="lbl">⏱ Zeit</div><div id="hTime">0:00.0</div><div id="hBestTime">Bestzeit: –</div></div>
     </div>
     <button id="pauseBtn" class="ingame" aria-label="Pause">⏸</button>
     <div id="joy" class="ingame"><div id="knob"></div></div>
@@ -107,6 +110,7 @@
         </div>
         <div class="row">FPS anzeigen <input id="fpsT" type="checkbox" /></div>
         <div class="row">Ton <input id="sndT" type="checkbox" /></div>
+        <div class="row">Musik <input id="musT" type="checkbox" /></div>
         <button id="resume" class="btn main">Weiter</button>
         <button id="restart" class="btn">Neustart (ganz unten)</button>
       </div>
