@@ -32,6 +32,9 @@ export class Player {
     this.coyote = 0; this.buffer = 0; this.holdT = 0; this.jumping = false;
     this.airT = 0; this.landI = 0; this.landT = 9; this.stun = 0;
     this.events = [];
+    this.ground = null; // Sonderverhalten des Untergrunds (Kissen, Brett, Plattform)
+    this.lookup = null; // Collider-Handle → Sonderverhalten (setzt main)
+    this.down = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   }
 
   teleport(p, yaw = 0) {
@@ -40,7 +43,7 @@ export class Player {
     this.pos.copy(p);
     this.vel.set(0, 0, 0);
     this.yaw = yaw;
-    this.grounded = false; this.jumping = false; this.airT = 0; this.landT = 9; this.stun = 0;
+    this.grounded = false; this.jumping = false; this.airT = 0; this.landT = 9; this.stun = 0; this.ground = null;
   }
 
   // move: Weltrichtung (x,z) mit Länge 0..1; jumpEdge: gerade gedrückt; jumpHeld: gehalten
@@ -60,6 +63,10 @@ export class Player {
     // Springen (nur vom Boden – mit kurzer Kulanz nach dem Verlassen einer Kante)
     if (this.buffer > 0 && this.coyote > 0 && this.stun < 0.2) {
       v.y = T.jump; this.jumping = true; this.holdT = 0; this.buffer = 0; this.coyote = 0; this.grounded = false;
+      // von einer fahrenden Plattform nimmt man ihren Schwung mit
+      const mv0 = this.ground?.mover;
+      if (mv0) { v.x += mv0.vel.x; v.z += mv0.vel.z; v.y += Math.max(0, mv0.vel.y); }
+      this.ground = null;
       this.events.push({ type: 'jump' });
     }
     let g = T.gravity;
@@ -90,7 +97,26 @@ export class Player {
     this.landT += dt;
 
     const t = this.body.translation();
-    this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
+    // steht man auf einer fahrenden Plattform, fährt man mit (sie bewegt sich im selben Schritt)
+    const ride = this.grounded && this.ground?.mover ? this.ground.mover.delta : null;
+    const nx = t.x + mv.x, ny = t.y + mv.y, nz = t.z + mv.z;
+    this.body.setNextKinematicTranslation(ride ? { x: nx + ride.x, y: ny + ride.y, z: nz + ride.z } : { x: nx, y: ny, z: nz });
+
+    // was ist unter den Füßen?
+    this.ground = null;
+    if (this.grounded && this.lookup) {
+      for (const [ox, oz] of [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) {
+        this.down.origin = { x: nx + ox, y: ny - HALF, z: nz + oz };
+        const hit = this.world.castRay(this.down, RADIUS + OFFSET + 0.25, true, undefined, undefined, this.collider);
+        const g = hit && this.lookup(hit.collider.handle);
+        if (g) { this.ground = g; break; }
+      }
+    }
+    // Sprungkissen: schleudert nach oben
+    if (this.ground?.bounce && v.y <= 0) {
+      v.y = this.ground.bounce; this.jumping = false; this.grounded = false; this.coyote = 0; this.airT = 0.13;
+      this.events.push({ type: 'bounce' });
+    }
 
     // Blickrichtung = Laufrichtung
     const hs = Math.hypot(v.x, v.z);
