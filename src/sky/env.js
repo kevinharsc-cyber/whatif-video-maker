@@ -5,12 +5,50 @@ import { rng, box, Batcher } from './geo.js';
 
 export const FOG = 0xb4c3d6;
 
+// Drei Himmel – je Ebene einer (Poly Haven, CC0). Beim Aufsteigen wird sanft übergeblendet.
+export const SKIES = [
+  { bg: 'sky.jpg', hdr: 'sky_1k.hdr', fog: 0xb4c3d6, sun: 0xfff0d8, sunI: 3.2, env: 0.85, exp: 1.0 },
+  { bg: 'sky2.jpg', hdr: 'sky2_1k.hdr', fog: 0xd8b08e, sun: 0xffb36b, sunI: 3.4, env: 0.95, exp: 1.04 },
+  { bg: 'sky3.jpg', hdr: 'sky3_1k.hdr', fog: 0xa79bc4, sun: 0xffc4dd, sunI: 2.6, env: 1.1, exp: 1.08 },
+];
+
+function sunFromHdr(hdr) {
+  const { data, width, height } = hdr.image;
+  let best = -1, bi = 0;
+  const stride = data.length / (width * height);
+  const toF = data instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat : (v) => v;
+  // nur die obere Hälfte durchsuchen (unten spiegelt sich die Sonne manchmal)
+  for (let i = 0; i < (width * height) / 2; i += 2) {
+    const l = toF(data[i * stride]) + toF(data[i * stride + 1]) + toF(data[i * stride + 2]);
+    if (l > best) { best = l; bi = i; }
+  }
+  const u = (bi % width + 0.5) / width, v = 1 - (Math.floor(bi / width) + 0.5) / height;
+  const lon = (u - 0.5) * Math.PI * 2, lat = (v - 0.5) * Math.PI;
+  const d = new THREE.Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)).normalize();
+  if (d.y < 0.22) { d.y = 0.22; d.normalize(); }
+  return d;
+}
+
 export function setupSky(scene, renderer, onProgress) {
-  const jpg = new THREE.TextureLoader().load('./skyclimb/sky.jpg', () => onProgress?.());
-  jpg.mapping = THREE.EquirectangularReflectionMapping;
-  jpg.colorSpace = THREE.SRGBColorSpace;
-  scene.background = jpg;
-  scene.backgroundIntensity = 1.0;
+  // Himmelskugel mit Überblendung zwischen zwei Panoramen
+  const tl = new THREE.TextureLoader();
+  const bgs = SKIES.map((s) => { const t = tl.load('./skyclimb/' + s.bg, () => onProgress?.()); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; });
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: { a: { value: bgs[0] }, b: { value: bgs[1] }, mixAB: { value: 0 }, intensity: { value: 1 } },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize((modelMatrix * vec4(position,0.0)).xyz); vec4 p = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
+    fragmentShader: `uniform sampler2D a; uniform sampler2D b; uniform float mixAB; uniform float intensity; varying vec3 vDir;
+      void main(){ vec3 d = normalize(vDir); vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y,-1.0,1.0)) * 0.31830989 + 0.5);
+        vec3 c = mix(texture2D(a, uv).rgb, texture2D(b, uv).rgb, mixAB) * intensity;
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), skyMat);
+  dome.renderOrder = -1000;
+  dome.frustumCulled = false;
+  scene.add(dome);
+  scene.background = null;
   scene.fog = new THREE.Fog(FOG, 70, 460);
 
   const sun = new THREE.DirectionalLight(0xfff0d8, 3.2);
@@ -19,48 +57,57 @@ export function setupSky(scene, renderer, onProgress) {
   sc.left = -20; sc.right = 20; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 140;
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   const sunDir = new THREE.Vector3(0.53, 0.75, 0.39).normalize();
+  const sunDirs = SKIES.map(() => sunDir.clone());
+  const envs = [];
 
-  // Umgebungslicht + Spiegelungen aus dem HDR-Himmel; die Sonnenrichtung wird aus dem hellsten Punkt berechnet
+  // Umgebungslicht + Spiegelungen aus den HDR-Himmeln; Sonnenrichtung = hellster Punkt
   const pmrem = new THREE.PMREMGenerator(renderer);
-  new HDRLoader().load('./skyclimb/sky_1k.hdr', (hdr) => {
-    const { data, width, height } = hdr.image;
-    let best = -1, bi = 0;
-    const stride = data.length / (width * height);
-    const toF = data instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat : (v) => v;
-    for (let i = 0; i < width * height; i += 2) {
-      const l = toF(data[i * stride]) + toF(data[i * stride + 1]) + toF(data[i * stride + 2]);
-      if (l > best) { best = l; bi = i; }
-    }
-    const u = (bi % width + 0.5) / width, v = 1 - (Math.floor(bi / width) + 0.5) / height;
-    const lon = (u - 0.5) * Math.PI * 2, lat = (v - 0.5) * Math.PI;
-    sunDir.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)).normalize();
-    if (sunDir.y < 0.25) { sunDir.y = 0.25; sunDir.normalize(); }
+  let pending = SKIES.length;
+  SKIES.forEach((s, i) => new HDRLoader().load('./skyclimb/' + s.hdr, (hdr) => {
+    sunDirs[i] = sunFromHdr(hdr);
     hdr.mapping = THREE.EquirectangularReflectionMapping;
-    scene.environment = pmrem.fromEquirectangular(hdr).texture;
-    scene.environmentIntensity = 0.85;
+    envs[i] = pmrem.fromEquirectangular(hdr).texture;
     hdr.dispose();
-    pmrem.dispose();
+    if (--pending === 0) pmrem.dispose();
+    if (i === 0) { scene.environment = envs[0]; sunDir.copy(sunDirs[0]); }
     onProgress?.();
-  });
+  }));
 
-  const snap = new THREE.Vector3();
+  const snap = new THREE.Vector3(), cA = new THREE.Color(), cB = new THREE.Color();
+  let curEnv = 0;
   return {
-    sun,
-    sunDir,
+    sun, sunDir, dome, count: SKIES.length * 2,
     setShadowSize(n) {
       if (sun.shadow.mapSize.x === n) return;
       sun.shadow.mapSize.set(n, n);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     },
+    // lv: 0..2 (Kommazahl = Übergang zwischen zwei Ebenen)
+    setLevel(lv) {
+      const i = Math.min(1, Math.floor(lv)), t = Math.min(1, Math.max(0, lv - i));
+      const A = SKIES[i], B = SKIES[i + 1];
+      skyMat.uniforms.a.value = bgs[i]; skyMat.uniforms.b.value = bgs[i + 1]; skyMat.uniforms.mixAB.value = t;
+      scene.fog.color.copy(cA.set(A.fog).lerp(cB.set(B.fog), t));
+      sun.color.copy(cA.set(A.sun).lerp(cB.set(B.sun), t));
+      sun.intensity = A.sunI + (B.sunI - A.sunI) * t;
+      scene.environmentIntensity = A.env + (B.env - A.env) * t;
+      renderer.toneMappingExposure = A.exp + (B.exp - A.exp) * t;
+      sunDir.copy(sunDirs[i]).lerp(sunDirs[i + 1], t).normalize();
+      const e = Math.round(lv);
+      if (e !== curEnv && envs[e]) { curEnv = e; scene.environment = envs[e]; }
+      return scene.fog.color;
+    },
     // Schattenbereich folgt der Figur (auf Texel-Raster, damit nichts flimmert)
-    follow(p) {
+    follow(p, camPos) {
       const texel = 40 / sun.shadow.mapSize.x;
       snap.set(Math.round(p.x / texel) * texel, Math.round(p.y / texel) * texel, Math.round(p.z / texel) * texel);
       sun.target.position.copy(snap);
       sun.position.copy(snap).addScaledVector(sunDir, 70);
+      if (camPos) dome.position.copy(camPos);
     },
   };
 }
@@ -94,7 +141,15 @@ export function buildSurroundings(scene, mats) {
   // Wolkenschichten
   const tex = cloudTexture();
   const cm = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: true, opacity: 0.9 });
-  for (const [y, n] of [[-55, 26], [40, 14], [120, 18], [205, 18], [285, 12]]) {
+  // Wolkenmeer unter Ebene 3: viele flache Wolken knapp unter den Himmelsinseln
+  for (let i = 0; i < 70; i++) {
+    const a = R() * Math.PI * 2, r = 62 + Math.sqrt(R()) * 280, sz = 40 + R() * 70;
+    const sp = new THREE.Sprite(cm);
+    sp.position.set(Math.cos(a) * r, 150 + R() * 10, Math.sin(a) * r);
+    sp.scale.set(sz * 1.8, sz * 0.6, 1);
+    grp.add(sp);
+  }
+  for (const [y, n] of [[-55, 26], [40, 14], [110, 16], [205, 14], [285, 12]]) {
     for (let i = 0; i < n; i++) {
       const a = R() * Math.PI * 2, r = 85 + R() * 260, s = 50 + R() * 90;
       const sp = new THREE.Sprite(cm);
@@ -109,7 +164,7 @@ export function buildSurroundings(scene, mats) {
   const lights = [];
   for (let i = 0; i < 90; i++) {
     const a = R() * Math.PI * 2, r = 125 + R() * R() * 230;
-    const w = 12 + R() * 22, d = 12 + R() * 22, top = -30 + Math.pow(R(), 1.7) * 250 * (r < 170 ? 0.55 : 1);
+    const w = 12 + R() * 22, d = 12 + R() * 22, top = -30 + Math.pow(R(), 1.7) * 180 * (r < 170 ? 0.6 : 1); // bleibt unter dem Wolkenmeer (Ebene 3)
     const x = Math.cos(a) * r, z = Math.sin(a) * r, h = top + 95;
     const tint = new THREE.Color().setHSL(0.58 + R() * 0.08, 0.08, 0.7 + R() * 0.25);
     batch.add('facade', box(w, h, d, { tile: 18, x, y: -95 + h / 2, z, ry: R() * Math.PI, color: tint }), 0);

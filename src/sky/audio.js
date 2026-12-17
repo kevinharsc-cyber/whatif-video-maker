@@ -3,10 +3,15 @@ export class Sfx {
   constructor() { this.ctx = null; this.on = true; this.wind = null; }
 
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    // iPhone: Web-Audio wäre sonst bei eingeschaltetem Lautlos-Schalter stumm – als „Medien-Wiedergabe“ anmelden
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* älteres iOS */ }
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
+    if (this.ctx.state !== 'running') this.ctx.resume();
+    // kurzer stiller Ton, damit iOS den Ton-Kanal wirklich öffnet
+    const o = this.ctx.createOscillator(), g0 = this.ctx.createGain(); g0.gain.value = 0.0001; o.connect(g0).connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 0.05);
     this.master = this.ctx.createGain();
     this.master.gain.value = this.on ? 0.8 : 0;
     this.master.connect(this.ctx.destination);
@@ -48,6 +53,8 @@ export class Sfx {
   step(surface) { this.burst({ freq: surface === 'metal' ? 2400 : 900, q: 1.4, dur: 0.06, vol: 0.09 }); }
   jump() { this.burst({ freq: 600, q: 0.8, dur: 0.22, vol: 0.14, sweep: 2.6 }); this.tone(220, 0.12, 0.05, 'triangle', 0, 1.6); }
   land(i) { this.tone(110, 0.16 + i * 0.1, 0.1 + i * 0.25, 'sine', 0, 0.5); this.burst({ freq: 350, q: 0.7, dur: 0.12 + i * 0.15, vol: 0.12 + i * 0.3, type: 'lowpass' }); }
+  grab() { this.burst({ freq: 1800, q: 2, dur: 0.07, vol: 0.12 }); this.tone(140, 0.1, 0.08, 'sine', 0, 0.7); }
+  climb() { this.burst({ freq: 700, q: 0.8, dur: 0.25, vol: 0.08, sweep: 1.6 }); }
   bounce() { this.tone(180, 0.35, 0.18, 'sine', 0, 3.2); this.burst({ freq: 500, q: 0.6, dur: 0.3, vol: 0.12, sweep: 3 }); }
   fall() { this.burst({ freq: 1200, q: 0.5, dur: 1.2, vol: 0.25, sweep: 0.2 }); }
   zone() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.35, 0.1, 'triangle', i * 0.09)); }
@@ -66,7 +73,7 @@ export class Sfx {
 
 // ---------------------------------------------------------------- Hintergrundmusik
 // Wird live erzeugt (Akkorde, Bass, Arpeggio, Melodie, Beat). Je höher man kommt, desto mehr Spuren spielen mit.
-const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const NOTE = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const CHORDS = [ // a-Moll – F – C – G
   { bass: 45, tones: [57, 60, 64] },
   { bass: 41, tones: [57, 60, 65] },
@@ -87,7 +94,7 @@ const MELODY = [ // 8 Takte à 16 Sechzehntel (a-Moll-Pentatonik)
 const BASS = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0];
 
 export class Music {
-  constructor(sfx) { this.sfx = sfx; this.on = true; this.level = 0; this.step = 0; this.next = 0; this.bus = null; this.vol = 0.55; }
+  constructor(sfx) { this.sfx = sfx; this.on = true; this.level = 0; this.shift = 0; this.step = 0; this.next = 0; this.bus = null; this.vol = 0.55; }
 
   init() {
     const c = this.sfx.ctx; if (!c || this.bus) return;
@@ -132,6 +139,7 @@ export class Music {
   }
 
   play(step, t, d) {
+    const sh = this.shift, N = (m) => NOTE(m + sh); // Tonart je Ebene
     const s16 = step % 16, bar = Math.floor(step / 16), ch = CHORDS[bar % 4], L = this.level;
     if (s16 === 0) for (const m of ch.tones) for (const det of [-6, 6]) { // weicher Flächenklang
       const c = this.sfx.ctx, o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();

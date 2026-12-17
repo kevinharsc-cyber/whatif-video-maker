@@ -1,11 +1,11 @@
 // SKY CLIMB – Hauptprogramm
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { EffectComposer, RenderPass, EffectPass, SMAAEffect, SMAAPreset, BloomEffect, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
+import { EffectComposer, RenderPass, EffectPass, SMAAEffect, SMAAPreset, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { makeMaterials } from './materials.js';
 import { setupSky, buildSurroundings } from './env.js';
-import { buildCourse, ZONES } from './course.js';
+import { buildCourse, ZONES, levelAt } from './course.js';
 import { Hero } from './hero.js';
 import { Player, CamRig } from './player.js';
 import { Input } from './input.js';
@@ -27,7 +27,7 @@ const progress = () => { loaded++; $('#loadBar').style.width = `${Math.min(100, 
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance', stencil: false });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1200);
 
@@ -35,7 +35,7 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1200);
 await RAPIER.init();
 const world = new RAPIER.World({ x: 0, y: 0, z: 0 }); // Schwerkraft rechnet die Figur selbst
 const { mats, count } = makeMaterials(renderer, progress);
-total = count + 3;
+total = count + 7;
 const sky = setupSky(scene, renderer, progress);
 buildSurroundings(scene, mats);
 const course = buildCourse(scene, RAPIER, world, mats);
@@ -55,6 +55,67 @@ const music = new Music(sfx);
 music.setOn(save.music);
 const startAudio = () => { sfx.unlock(); music.init(); };
 const flag = course.group.getObjectByName('flag');
+// Sonnenschein: leuchtender Fleck am Himmel (wird vom Bloom weich gezeichnet)
+const sunGlow = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,250,235,1)'); gr.addColorStop(0.12, 'rgba(255,240,210,0.8)'); gr.addColorStop(0.4, 'rgba(255,220,170,0.18)'); gr.addColorStop(1, 'rgba(255,200,150,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
+  sp.scale.set(160, 160, 1); sp.renderOrder = -999;
+  scene.add(sp);
+  return sp;
+})();
+// Schwebende Teilchen um die Figur: Staub (Ebene 1), Funken (Ebene 2), Glühwürmchen (Ebene 3)
+const motes = (() => {
+  const N = 420, pos = new Float32Array(N * 3), seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 36; pos[i * 3 + 1] = (Math.random() - 0.5) * 22; pos[i * 3 + 2] = (Math.random() - 0.5) * 36; seed[i] = Math.random(); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  const mat = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), size: 0.09, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff2d0, opacity: 0.55 });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+  const cols = [new THREE.Color(0xfff2d0), new THREE.Color(0xffa040), new THREE.Color(0xc8a8ff)], tmp = new THREE.Color();
+  return {
+    update(dt, center, lv) {
+      const a = pos, t = performance.now() / 1000, rise = lv > 0.8 && lv < 1.6 ? 1.2 : 0.15;
+      for (let i = 0; i < N; i++) {
+        let x = a[i * 3], y = a[i * 3 + 1], z = a[i * 3 + 2];
+        x += Math.sin(t * 0.5 + seed[i] * 20) * dt * 0.4; y += (rise + Math.sin(t + seed[i] * 9) * 0.3) * dt; z += Math.cos(t * 0.4 + seed[i] * 17) * dt * 0.4;
+        // um die Kamera herum „einwickeln“
+        const dx = x - center.x, dy = y - center.y, dz = z - center.z;
+        if (dx > 18) x -= 36; else if (dx < -18) x += 36;
+        if (dy > 11) y -= 22; else if (dy < -11) y += 22;
+        if (dz > 18) z -= 36; else if (dz < -18) z += 36;
+        a[i * 3] = x; a[i * 3 + 1] = y; a[i * 3 + 2] = z;
+      }
+      geo.attributes.position.needsUpdate = true;
+      const i0 = Math.min(1, Math.floor(lv)), f = Math.min(1, lv - i0);
+      mat.color.copy(tmp.copy(cols[i0]).lerp(cols[i0 + 1], f));
+      mat.size = 0.09 + lv * 0.03;
+      mat.opacity = 0.45 + lv * 0.2;
+    },
+  };
+})();
+// Rauch aus den Schornsteinen (weiche Sprites, steigen auf und verblassen)
+const smoke = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(210,205,200,0.5)'); gr.addColorStop(0.5, 'rgba(190,185,180,0.22)'); gr.addColorStop(1, 'rgba(180,175,170,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const parts = [];
+  for (const [x, y, z] of course.smoke) for (let i = 0; i < 7; i++) {
+    const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 });
+    const sp = new THREE.Sprite(m); scene.add(sp);
+    parts.push({ sp, x, y, z, t: i / 7, drift: Math.random() * Math.PI * 2 });
+  }
+  return { update(dt) { for (const p of parts) { p.t = (p.t + dt * 0.12) % 1; const t = p.t; p.sp.position.set(p.x + Math.sin(p.drift) * t * 4 + t * 6, p.y + 0.5 + t * 14, p.z + Math.cos(p.drift) * t * 4); const s = 1.2 + t * 7; p.sp.scale.set(s, s, 1); p.sp.material.opacity = Math.sin(t * Math.PI) * 0.55; } } };
+})();
 
 // ---------------------------------------------------------------- Grafikqualität
 const PRESETS = {
@@ -88,7 +149,11 @@ function buildPipeline() {
     }
     const bloom = new BloomEffect({ intensity: 0.35, luminanceThreshold: 0.85, luminanceSmoothing: 0.2, mipmapBlur: true });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
-    composer.addPass(new EffectPass(camera, bloom, tone));
+    // Filmischer Look: etwas mehr Kontrast und Farbe, dunklere Bildränder
+    const grade = new BrightnessContrastEffect({ contrast: 0.08 });
+    const sat = new HueSaturationEffect({ saturation: 0.12 });
+    const vig = new VignetteEffect({ offset: 0.32, darkness: 0.42 });
+    composer.addPass(new EffectPass(camera, bloom, tone, grade, sat, vig));
     composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
   } else {
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -138,7 +203,8 @@ function resetRun() {
   cam.target.set(course.spawn.x, course.spawn.y + 1.45, course.spawn.z);
   runMax = 0; zoneIdx = 0; recordShown = save.best <= 0;
   course.reset();
-  music.level = 0;
+  music.level = 0; music.shift = 0;
+  $('#hLbl').textContent = 'Höhe · Ebene 1/3';
   updateHud(0);
 }
 
@@ -207,6 +273,8 @@ fpsT.addEventListener('change', () => { save.fps = fpsT.checked; persist(); $('#
 sndT.addEventListener('change', () => { save.sound = sndT.checked; sfx.setOn(save.sound); persist(); });
 $('#fps').classList.toggle('hidden', !save.fps);
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') setState('pause'); });
+// iOS: Ton bei jeder Berührung wieder aufwecken (z. B. nach Anruf oder App-Wechsel)
+window.addEventListener('pointerdown', () => { if (sfx.ctx && sfx.ctx.state !== 'running') sfx.ctx.resume(); }, { passive: true });
 // iOS: Zoom-Gesten und Doppeltipp-Zoom verhindern
 ['gesturestart', 'gesturechange', 'dblclick'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 
@@ -234,6 +302,8 @@ function frame() {
 
     for (const e of player.events) {
       if (e.type === 'jump') sfx.jump();
+      if (e.type === 'grab') sfx.grab();
+      if (e.type === 'climb') sfx.climb();
       if (e.type === 'bounce') { sfx.bounce(); shake = Math.max(shake, 0.06); }
       if (e.type === 'land') { sfx.land(player.landI); shake = Math.max(shake, player.landI * 0.12); }
     }
@@ -256,8 +326,14 @@ function frame() {
         if (Math.random() < 0.02) persist();
       }
       const zi = ZONES.reduce((z, x, i) => (player.pos.y >= x.from ? i : z), 0);
-      if (zi > zoneIdx) { zoneIdx = zi; banner(ZONES[zi].name, ZONES[zi].sub); sfx.zone(); }
-      music.level = Math.max(music.level, zi);
+      if (zi > zoneIdx) {
+        const done = ZONES[zi].level > ZONES[zoneIdx].level;
+        zoneIdx = zi; banner(ZONES[zi].name, ZONES[zi].sub);
+        if (done) { toast(`✅ Ebene ${ZONES[zi].level} geschafft!`, 2600); sfx.summit(); } else sfx.zone();
+      }
+      music.level = Math.max(music.level, [0, 1, 1, 2, 2, 3, 3][zi]);
+      music.shift = [0, 7, 5][ZONES[zi].level];
+      $('#hLbl').textContent = `Höhe · Ebene ${levelAt(player.pos.y) + 1}/3`;
       updateHud(h);
       // Gipfel erreicht?
       const g = course.goal;
@@ -288,7 +364,13 @@ function frame() {
   cam.update(dt, player, RAPIER, world, Math.hypot(moveV.x, moveV.z) > 0.2 && state === 'play');
   if (state === 'start') { cam.yaw += dt * 0.12; }
   if (shake > 0.001) { camera.position.y -= shake * Math.sin(performance.now() / 22); shake *= Math.exp(-10 * dt); }
-  sky.follow(player.pos);
+  sky.follow(player.pos, camera.position);
+  const cy = cam.target.y;
+  const lvF = Math.min(1, Math.max(0, (cy - 77) / 16)) + Math.min(1, Math.max(0, (cy - 162) / 16));
+  sky.setLevel(lvF);
+  smoke.update(dt);
+  motes.update(dt, camera.position, lvF);
+  sunGlow.position.copy(camera.position).addScaledVector(sky.sunDir, 900);
 
   // Gipfelfahne weht
   if (flag) {

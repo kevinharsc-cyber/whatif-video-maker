@@ -35,6 +35,74 @@ export class Player {
     this.ground = null; // Sonderverhalten des Untergrunds (Kissen, Brett, Plattform)
     this.lookup = null; // Collider-Handle → Sonderverhalten (setzt main)
     this.down = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+    this.probe = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+    this.hang = null; // an einer Kante hängen / hochziehen
+    this.grabCool = 0;
+  }
+
+  // Strahl nach unten (für Kanten-Suche); liefert Höhe der Oberfläche oder null
+  topAt(x, y, z, len) {
+    this.probe.origin = { x, y, z };
+    this.probe.dir = { x: 0, y: -1, z: 0 };
+    const hit = this.world.castRayAndGetNormal(this.probe, len, true, undefined, undefined, this.collider);
+    if (!hit || hit.normal.y < 0.75) return null;
+    const g = this.lookup?.(hit.collider.handle);
+    if (g && (g.mover || g.bounce)) return null; // an fahrenden Teilen/Kissen nicht festhalten
+    return { y: y - hit.timeOfImpact, col: hit.collider };
+  }
+  clear(x, y, z, dx, dy, dz, len) {
+    this.probe.origin = { x, y, z };
+    this.probe.dir = { x: dx, y: dy, z: dz };
+    return !this.world.castRay(this.probe, len, true, undefined, undefined, this.collider);
+  }
+
+  // Kante vor der Figur suchen: Oberfläche knapp über Hüfthöhe bis etwas über Kopfhöhe
+  tryGrab(dirX, dirZ) {
+    const t = this.body.translation(), feet = t.y - FOOT;
+    const reachTop = feet + 2.05, reachLow = feet + 0.5;
+    let edge = -1, top = null;
+    for (let d = 0.05; d <= RADIUS + 0.2; d += 0.06) {
+      const h = this.topAt(t.x + dirX * d, reachTop + 0.05, t.z + dirZ * d, reachTop - reachLow + 0.05);
+      if (h) { edge = d; top = h; break; }
+    }
+    if (!top) return false;
+    // Platz über der Kante für die Figur?
+    const ex = t.x + dirX * (edge + 0.3), ez = t.z + dirZ * (edge + 0.3);
+    if (!this.clear(ex, top.y + 0.05, ez, 0, 1, 0, 1.85)) return false;
+    if (!this.topAt(ex, top.y + 0.3, ez, 0.45)) return false; // auch hinter der Kante noch Boden
+    const back = Math.max(0, RADIUS + 0.04 - edge);
+    const hx = t.x - dirX * back, hz = t.z - dirZ * back;
+    this.hang = { phase: 'hang', t: 0, top: top.y, col: top.col, dx: dirX, dz: dirZ, hx, hz, ex, ez, sy: t.y };
+    this.vel.set(0, 0, 0);
+    this.jumping = false; this.grounded = false;
+    this.yaw = Math.atan2(dirX, dirZ);
+    this.events.push({ type: 'grab' });
+    return true;
+  }
+
+  stepHang(dt, move, jumpEdge) {
+    const H = this.hang;
+    H.t += dt;
+    // Kante weg (z. B. Brett abgebrochen) → loslassen
+    if (!H.col.isEnabled()) { this.hang = null; this.grabCool = 0.4; return; }
+    if (H.phase === 'hang') {
+      const hy = H.top - 1.5 + FOOT; // Hände an der Kante
+      const k = Math.min(1, H.t / 0.12);
+      const y = H.sy + (hy - H.sy) * k;
+      this.body.setNextKinematicTranslation({ x: H.hx, y, z: H.hz });
+      const fwd = move.x * H.dx + move.z * H.dz;
+      if (fwd < -0.5 && H.t > 0.15) { this.hang = null; this.grabCool = 0.5; this.coyote = 0; return; } // nach hinten ziehen = loslassen
+      if (jumpEdge || (fwd > 0.3 && H.t > 0.16)) { H.phase = 'climb'; H.t = 0; H.cy = y; this.events.push({ type: 'climb' }); }
+      return;
+    }
+    // Hochziehen: erst nach oben, dann nach vorne auf die Kante
+    const T = 0.42, u = Math.min(1, H.t / T);
+    const up = Math.min(1, u / 0.62), fw = Math.max(0, (u - 0.5) / 0.5);
+    const e = (x) => x * x * (3 - 2 * x);
+    const y = H.cy + (H.top + FOOT + 0.04 - H.cy) * e(up);
+    const x = H.hx + (H.ex - H.hx) * e(fw), z = H.hz + (H.ez - H.hz) * e(fw);
+    this.body.setNextKinematicTranslation({ x, y, z });
+    if (u >= 1) { this.hang = null; this.grounded = true; this.airT = 0; this.vel.set(0, -1.5, 0); this.landT = 9; }
   }
 
   teleport(p, yaw = 0) {
@@ -43,12 +111,14 @@ export class Player {
     this.pos.copy(p);
     this.vel.set(0, 0, 0);
     this.yaw = yaw;
-    this.grounded = false; this.jumping = false; this.airT = 0; this.landT = 9; this.stun = 0; this.ground = null;
+    this.grounded = false; this.jumping = false; this.airT = 0; this.landT = 9; this.stun = 0; this.ground = null; this.hang = null;
   }
 
   // move: Weltrichtung (x,z) mit Länge 0..1; jumpEdge: gerade gedrückt; jumpHeld: gehalten
   step(dt, move, jumpEdge, jumpHeld) {
     const T = TUNE, v = this.vel;
+    this.grabCool = Math.max(0, this.grabCool - dt);
+    if (this.hang) { this.stepHang(dt, move, jumpEdge); return; }
     if (jumpEdge) this.buffer = T.buffer; else this.buffer -= dt;
     this.coyote = this.grounded ? T.coyote : this.coyote - dt;
     this.stun = Math.max(0, this.stun - dt);
@@ -112,6 +182,11 @@ export class Player {
         if (g) { this.ground = g; break; }
       }
     }
+    // In der Luft an einer Kante festhalten (nur wenn man auf sie zusteuert)
+    if (!this.grounded && this.airT > 0.06 && v.y < 4 && this.grabCool <= 0 && move.lengthSq() > 0.09) {
+      const ml = Math.hypot(move.x, move.z);
+      if (this.tryGrab(move.x / ml, move.z / ml)) return;
+    }
     // Sprungkissen: schleudert nach oben
     if (this.ground?.bounce && v.y <= 0) {
       v.y = this.ground.bounce; this.jumping = false; this.grounded = false; this.coyote = 0; this.airT = 0.13;
@@ -135,7 +210,7 @@ export class Player {
   }
 
   get anim() {
-    return { speed: Math.min(1, Math.hypot(this.vel.x, this.vel.z) / TUNE.speed), grounded: this.grounded || this.airT < 0.08, vy: this.vel.y, landI: this.landI, landT: this.landT, airT: this.airT };
+    return { hang: this.hang?.phase === 'hang', climb: this.hang?.phase === 'climb' ? Math.min(1, this.hang.t / 0.42) : -1, speed: Math.min(1, Math.hypot(this.vel.x, this.vel.z) / TUNE.speed), grounded: !this.hang && (this.grounded || this.airT < 0.08), vy: this.vel.y, landI: this.landI, landT: this.landT, airT: this.airT };
   }
 }
 

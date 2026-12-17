@@ -14,7 +14,7 @@ export function rng(seed) {
   };
 }
 
-function tint(g, color) {
+export function tint(g, color) {
   const c = new THREE.Color(color ?? 0xffffff);
   const n = g.attributes.position.count, arr = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
@@ -79,4 +79,13 @@ export class Batcher {
     this.lists.clear();
     return n;
   }
+}
+
+// beliebige Geometrie einfärben, Texturdichte anpassen und platzieren
+export function custom(g, { tile = 2, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0 } = {}) {
+  const uv = g.attributes.uv;
+  if (uv && tile !== 1) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile);
+  tint(g, color);
+  place(g, x, y, z, rx, ry, rz);
+  return g;
 }
