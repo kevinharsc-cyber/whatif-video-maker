@@ -32,6 +32,12 @@ export function makeMaterials(renderer, onProgress) {
     plate: pbr('metalplates008', { metalness: 0.7, roughness: 1 }),
     asphalt: pbr('asphalt031', { roughness: 1 }),
     cable: new THREE.MeshStandardMaterial({ color: 0x2a2a2e, metalness: 0.8, roughness: 0.4, vertexColors: true }),
+    rust: pbr('rust009', { metalness: 0.5, roughness: 1 }),
+    brick: pbr('bricks105', { roughness: 1 }),
+    rock: pbr('rock063', { roughness: 1 }),
+    grass: pbr('grass004', { roughness: 1 }),
+    marble: pbr('marble012', { roughness: 1, metalness: 0.05 }),
+    crystal: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x9a6bff, emissiveIntensity: 1.6, roughness: 0.15, metalness: 0.1, vertexColors: true, transparent: true, opacity: 0.92 }),
     glow: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffd27a, emissiveIntensity: 2.2, vertexColors: true }),
   };
   mats.cable.userData.noShadow = true;

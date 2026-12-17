@@ -234,6 +234,23 @@ export class Hero {
       this.set(A.el, 'rotation', 'x', -((1 - air) * (0.18 + s * 1.05) + rise * 0.35 + fall * 0.5 + crouch * 0.4), k);
     }
 
+    // An der Kante hängen / hochziehen (überschreibt die anderen Posen)
+    if (st.hang || st.climb >= 0) {
+      const c = Math.max(0, st.climb), kk = 1 - Math.exp(-22 * dt);
+      this.set(this.body, 'position', 'y', 0, kk);
+      this.set(this.spine, 'rotation', 'x', 0.05 + c * 0.55, kk);
+      this.set(this.neck, 'rotation', 'x', -0.35 + c * 0.2, kk);
+      for (const side of [-1, 1]) {
+        const L = this.leg[side], A = this.arm[side], lead = side < 0 ? 1 : 0;
+        this.set(A.sh, 'rotation', 'x', -2.85 + c * 2.1, kk);
+        this.set(A.sh, 'rotation', 'z', side * (0.28 - c * 0.1), kk);
+        this.set(A.el, 'rotation', 'x', -(0.15 + Math.sin(c * Math.PI) * 1.2), kk);
+        this.set(L.hp, 'rotation', 'x', 0.12 + Math.sin(this.time * 2 + side) * 0.06 * (1 - c) - c * (lead ? 1.5 : 0.4), kk);
+        this.set(L.kn, 'rotation', 'x', 0.35 + c * (lead ? 1.7 : 0.6), kk);
+        this.set(L.hp, 'rotation', 'z', side * 0.05, kk);
+      }
+    }
+
     // Blinzeln
     this.blinkT -= dt;
     const bl = this.blinkT < 0 ? Math.max(0.08, Math.abs(this.blinkT + 0.06) / 0.06) : 1;
