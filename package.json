@@ -14,14 +14,18 @@
     "@anthropic-ai/sdk": "1.18.0",
     "@diffusionstudio/piper-wasm": "1.0.0",
     "@dimforge/rapier3d-compat": "0.21.0",
+    "@fontsource-variable/archivo": "^6.0.3",
+    "@supabase/supabase-js": "^2.121.0",
     "mp4-muxer": "5.2.2",
     "mp4box": "2.5.0",
     "n8ao": "2.1.1",
     "onnxruntime-web": "1.18.0",
     "postprocessing": "6.39.6",
+    "preact": "^11.3.0",
     "three": "0.187.0"
   },
   "devDependencies": {
+    "typescript": "^7.1.2",
     "vite": "6.3.5"
   }
 }
